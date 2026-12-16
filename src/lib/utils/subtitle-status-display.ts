@@ -105,3 +105,39 @@ export function deriveSeriesSubtitleProgress(
 
 	return { satisfiedCount, totalCount, satisfiedViaCutoff: false, state };
 }
+
+/**
+ * Season header coverage: how many file-bearing episodes have their subtitle
+ * requirements met. An episode with requirement counts is covered when the
+ * cutoff-rank requirement is met or every counted requirement is met - the
+ * same rule the per-episode "x of y" badge and auto-search use. An episode
+ * without counts (no effective profile) falls back to "has any subtitle", as
+ * the episode row does. Returns null when the season has no episode files.
+ */
+export function deriveSeasonSubtitleCoverage(
+	episodes: Array<{
+		file: unknown;
+		subtitles?: unknown[] | null;
+		subtitleCounts?: {
+			satisfiedCount: number;
+			totalRequirements: number;
+			satisfiedViaCutoff: boolean;
+		} | null;
+	}>
+): { covered: number; total: number } | null {
+	let covered = 0;
+	let total = 0;
+
+	for (const episode of episodes) {
+		if (episode.file === null || episode.file === undefined) continue;
+		total++;
+		const counts = episode.subtitleCounts;
+		const isCovered =
+			counts && counts.totalRequirements > 0
+				? counts.satisfiedViaCutoff || counts.satisfiedCount >= counts.totalRequirements
+				: (episode.subtitles?.length ?? 0) > 0;
+		if (isCovered) covered++;
+	}
+
+	return total > 0 ? { covered, total } : null;
+}

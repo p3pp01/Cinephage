@@ -15,6 +15,8 @@
 	import AutoSearchStatus from './AutoSearchStatus.svelte';
 	import { formatBytes, todayDateString } from '#lib/utils/format.js';
 	import { calculateEpisodeStats } from '#lib/utils/episode-stats.svelte.js';
+	import { deriveSeasonSubtitleCoverage } from '#lib/utils/subtitle-status-display.js';
+	import type { EpisodeSubtitleCounts } from '#lib/shared/language-profile.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	interface Subtitle {
@@ -59,6 +61,8 @@
 		hasFile: boolean | null;
 		file: EpisodeFile | null;
 		subtitles?: Subtitle[];
+		/** Cutoff-aware requirement progress from the loader (null when no effective profile). */
+		subtitleCounts?: EpisodeSubtitleCounts | null;
 	}
 
 	interface Season {
@@ -170,16 +174,9 @@
 	// Calculate cumulative season file size
 	const seasonSize = $derived(season.episodes.reduce((sum, ep) => sum + (ep.file?.size ?? 0), 0));
 
-	// Calculate subtitle stats for the season header
-	const episodesWithFiles = $derived(season.episodes.filter((ep) => ep.file !== null));
-	const episodesWithSubs = $derived(
-		episodesWithFiles.filter((ep) => (ep.subtitles?.length ?? 0) > 0)
-	);
-	const subtitleCoverage = $derived(
-		episodesWithFiles.length > 0
-			? { withSubs: episodesWithSubs.length, total: episodesWithFiles.length }
-			: null
-	);
+	// Season header subtitle stats: episodes whose profile requirements are met
+	// (same rule as the per-episode "x of y" badge), not episodes with any file.
+	const subtitleCoverage = $derived(deriveSeasonSubtitleCoverage(season.episodes));
 
 	// Calculate selection state for season checkbox
 	const seasonEpisodeIds = $derived(season.episodes.map((e) => e.id));
@@ -309,15 +306,15 @@
 						{#if wantsSubtitles && subtitleCoverage}
 							<span class="text-base-content/40">·</span>
 							<span
-								class="inline-flex items-center gap-1 whitespace-nowrap {subtitleCoverage.withSubs ===
+								class="inline-flex items-center gap-1 whitespace-nowrap {subtitleCoverage.covered ===
 								subtitleCoverage.total
 									? 'text-success/70'
-									: subtitleCoverage.withSubs === 0
+									: subtitleCoverage.covered === 0
 										? 'text-warning/70'
 										: 'text-base-content/50'}"
 							>
 								<Captions size={12} />
-								{subtitleCoverage.withSubs}/{subtitleCoverage.total}
+								{subtitleCoverage.covered}/{subtitleCoverage.total}
 							</span>
 						{/if}
 					</div>
