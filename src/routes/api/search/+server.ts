@@ -254,7 +254,7 @@ export const GET: RequestHandler = async ({ url }) => {
 				if (show) {
 					const isAnime = (show.seriesType ?? '').toLowerCase() === 'anime';
 					criteria.isAnime = isAnime || undefined;
-					if (isAnime && criteria.searchType === 'tv' && season && episode !== undefined) {
+					if (criteria.searchType === 'tv' && season && episode !== undefined) {
 						criteria.absoluteEpisode = await getAbsoluteEpisodeNumber(show.id, season, episode);
 					}
 					if (globalIncludeAdult && show.adult) criteria.isAdult = true;
