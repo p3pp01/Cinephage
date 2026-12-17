@@ -234,6 +234,43 @@ describe('SearchOrchestrator.executeMultiTitleTextSearch', () => {
 		expect(first?.absoluteEpisode).toBe(135);
 	});
 
+	it('keeps querying when earlier variants found the show but not the episode', async () => {
+		const orchestrator = new SearchOrchestrator();
+		const captured: SearchCriteria[] = [];
+
+		// Like Il Corsaro Blu: token queries return other Detective Conan packs, and
+		// only the bare title finds the pack holding absolute episode 135.
+		const fakeIndexer = buildIndexer({
+			search: async (criteria) => {
+				captured.push(criteria);
+				const bare = isTvSearch(criteria) && criteria.preferredEpisodeFormat === undefined;
+				return [
+					createRelease({
+						guid: bare ? 'pack-131-144' : 'pack-351-366',
+						title: bare ? 'Detective Conan S01e131 144' : 'Detective Conan S01e351 366'
+					})
+				];
+			}
+		});
+
+		const criteria = createTvCriteria({
+			query: 'Detective Conan',
+			season: 6,
+			episode: 1,
+			absoluteEpisode: 135
+		});
+
+		const releases = await privateApi(orchestrator).executeMultiTitleTextSearch(
+			fakeIndexer,
+			criteria
+		);
+
+		expect(captured.filter(isTvSearch).some((c) => c.preferredEpisodeFormat === undefined)).toBe(
+			true
+		);
+		expect(releases.map((r) => r.title)).toContain('Detective Conan S01e131 144');
+	});
+
 	it('embeds season-only format into query when no episode specified', async () => {
 		const orchestrator = new SearchOrchestrator();
 		const captured: SearchCriteria[] = [];

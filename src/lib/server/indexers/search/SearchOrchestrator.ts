@@ -1531,7 +1531,7 @@ export class SearchOrchestrator {
 			// overwhelmed by follow-up queries that can't finish within the per-indexer
 			// timeout. Unrelated results (a generic localized title hitting other
 			// content) don't count, so the next title still gets its turn.
-			if (this.hasRelevantReleases(allReleases, criteria)) {
+			if (this.answersVariantSearch(allReleases, criteria)) {
 				break;
 			}
 
@@ -3086,6 +3086,22 @@ export class SearchOrchestrator {
 	 * localized title matching other content) must not stop the remaining
 	 * titles from being searched. Non-movie/TV searches accept any result.
 	 */
+	/**
+	 * Whether the releases so far end the text variants. An episode search needs
+	 * the episode itself, or a pack holding it. Show titles from other episodes are
+	 * not enough: "Detective Conan 6 1" returns other Detective Conan packs, and
+	 * stopping there skips the bare-title query that finds Il Corsaro Blu's
+	 * "S01e131 144" pack.
+	 */
+	private answersVariantSearch(releases: ReleaseResult[], criteria: SearchCriteria): boolean {
+		if (!this.hasRelevantReleases(releases, criteria)) return false;
+		if (!isTvSearch(criteria) || criteria.season === undefined || criteria.episode === undefined) {
+			return true;
+		}
+		const showReleases = this.filterByIdOrTitleMatch(releases, criteria);
+		return this.filterBySeasonEpisode(showReleases, criteria).length > 0;
+	}
+
 	private hasRelevantReleases(releases: ReleaseResult[], criteria: SearchCriteria): boolean {
 		if (releases.length === 0) return false;
 		if (!isMovieSearch(criteria) && !isTvSearch(criteria)) return true;
