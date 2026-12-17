@@ -12,6 +12,7 @@ import { createChildLogger } from '#lib/logging/index.js';
 import { redactUrl } from '#lib/server/utils/urlSecurity.js';
 import { db } from '#lib/server/db/index.js';
 import { movies, series, settings } from '#lib/server/db/schema.js';
+import { getAbsoluteEpisodeNumber } from '#lib/server/library/absolute-episode.js';
 import { eq } from 'drizzle-orm';
 import { evaluateIndexerSearchAvailability } from '#lib/server/indexers/search/availability.js';
 import { resolveProfileSearchScope } from '#lib/server/indexers/search/profile-indexer-filter.js';
@@ -253,6 +254,9 @@ export const GET: RequestHandler = async ({ url }) => {
 				if (show) {
 					const isAnime = (show.seriesType ?? '').toLowerCase() === 'anime';
 					criteria.isAnime = isAnime || undefined;
+					if (isAnime && criteria.searchType === 'tv' && season && episode !== undefined) {
+						criteria.absoluteEpisode = await getAbsoluteEpisodeNumber(show.id, season, episode);
+					}
 					if (globalIncludeAdult && show.adult) criteria.isAdult = true;
 
 					searchTitles = await getSeriesSearchTitles(show.id, effectiveLanguage);

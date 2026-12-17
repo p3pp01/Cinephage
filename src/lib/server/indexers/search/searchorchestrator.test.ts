@@ -208,6 +208,32 @@ describe('SearchOrchestrator.executeMultiTitleTextSearch', () => {
 		expect(formats).toContain('compact');
 	});
 
+	it('sends the absolute variant first for anime with a known absolute number', async () => {
+		const orchestrator = new SearchOrchestrator();
+		const captured: SearchCriteria[] = [];
+
+		const fakeIndexer = buildIndexer({
+			search: async (criteria) => {
+				captured.push(criteria);
+				return [];
+			}
+		});
+
+		const criteria = createTvCriteria({
+			query: 'Detective Conan',
+			season: 6,
+			episode: 1,
+			absoluteEpisode: 135,
+			isAnime: true
+		});
+
+		await privateApi(orchestrator).executeMultiTitleTextSearch(fakeIndexer, criteria);
+
+		const first = captured.filter(isTvSearch)[0];
+		expect(first?.preferredEpisodeFormat).toBe('absolute');
+		expect(first?.absoluteEpisode).toBe(135);
+	});
+
 	it('embeds season-only format into query when no episode specified', async () => {
 		const orchestrator = new SearchOrchestrator();
 		const captured: SearchCriteria[] = [];
@@ -963,6 +989,32 @@ describe('SearchOrchestrator.filterBySeasonEpisode', () => {
 		const titles = filtered.map((r) => r.title);
 
 		expect(titles).toEqual(['Smallville.S01E01.1080p.WEBRip']);
+	});
+
+	it('matches anime episodes by their absolute number when it is known', () => {
+		const releases = [
+			createRelease({
+				title: 'Detective Conan - 135 - The Missing Weapon Investigation Case [Baaro]'
+			}),
+			createRelease({ title: 'Detective Conan - 601 [DNB]' }),
+			createRelease({ title: 'Detective Conan - 01 [Group]' })
+		];
+
+		const criteria = createTvCriteria({
+			searchSource: 'interactive',
+			season: 6,
+			episode: 1,
+			absoluteEpisode: 135,
+			isAnime: true
+		});
+
+		const filtered = privateApi(orchestrator).filterBySeasonEpisode(releases, criteria, {
+			featuresByIndexer: featuresFor(releases)
+		});
+
+		expect(filtered.map((r) => r.title)).toEqual([
+			'Detective Conan - 135 - The Missing Weapon Investigation Case [Baaro]'
+		]);
 	});
 
 	it('falls back to single-season packs for interactive season+episode search when exact episode is missing', () => {

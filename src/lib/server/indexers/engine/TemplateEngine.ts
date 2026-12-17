@@ -358,12 +358,13 @@ export class TemplateEngine {
 			const standardFormat = generateEpisodeFormat(season, criteria.episode, 'standard');
 			const europeanFormat = generateEpisodeFormat(season, criteria.episode, 'european');
 			const compactFormat = generateEpisodeFormat(season, criteria.episode, 'compact');
-			// Absolute format: use the episode number directly (zero-padded) for anime
+			// Absolute format for anime: the library's absolute number when known,
+			// otherwise the episode number (zero-padded).
 			const absoluteFormat = generateEpisodeFormat(
 				season,
 				criteria.episode,
 				'absolute',
-				criteria.episode
+				criteria.absoluteEpisode ?? criteria.episode
 			);
 
 			// Set format-specific variables for YAML templates
