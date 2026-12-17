@@ -1017,6 +1017,52 @@ describe('SearchOrchestrator.filterBySeasonEpisode', () => {
 		]);
 	});
 
+	it('matches season-1 releases numbered by absolute episode past season 1', () => {
+		const releases = [
+			createRelease({ title: 'Detective Conan S01e131-144' }),
+			createRelease({ title: 'Detective Conan S01e131 144' }),
+			createRelease({ title: 'Detective Conan S01e501 515' }),
+			createRelease({ title: 'Detective Conan S01E05 1080p' }),
+			createRelease({ title: 'Detective Conan S01E135' })
+		];
+
+		const criteria = createTvCriteria({
+			searchSource: 'interactive',
+			season: 6,
+			episode: 1,
+			absoluteEpisode: 135
+		});
+
+		const filtered = privateApi(orchestrator).filterBySeasonEpisode(releases, criteria, {
+			featuresByIndexer: featuresFor(releases)
+		});
+
+		expect(filtered.map((r) => r.title)).toEqual([
+			'Detective Conan S01e131-144',
+			'Detective Conan S01e131 144',
+			'Detective Conan S01E135'
+		]);
+	});
+
+	it('does not read season-1 episodes as absolute numbers for a season-1 target', () => {
+		const releases = [createRelease({ title: 'Show S01E01-E12' })];
+
+		const criteria = createTvCriteria({
+			searchSource: 'interactive',
+			season: 1,
+			episode: 5,
+			absoluteEpisode: 5
+		});
+
+		const filtered = privateApi(orchestrator).filterBySeasonEpisode(releases, criteria, {
+			featuresByIndexer: featuresFor(releases)
+		});
+
+		// Still offered, but as the season-1 pack it is, not as an absolute match.
+		expect(filtered).toHaveLength(1);
+		expect(filtered[0].title).toContain('Season 1 Episode 5');
+	});
+
 	it('falls back to single-season packs for interactive season+episode search when exact episode is missing', () => {
 		const releases = [
 			createRelease({ title: 'Smallville.S01.COMPLETE.1080p.BluRay' }),

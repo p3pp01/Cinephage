@@ -2635,14 +2635,11 @@ export class MonitoringSearchService {
 				imdbId: seriesData.imdbId ?? undefined,
 				season: episode.seasonNumber,
 				episode: episode.episodeNumber,
-				absoluteEpisode:
-					seriesData.seriesType === 'anime'
-						? await getAbsoluteEpisodeNumber(
-								seriesData.id,
-								episode.seasonNumber,
-								episode.episodeNumber
-							)
-						: undefined,
+				absoluteEpisode: await getAbsoluteEpisodeNumber(
+					seriesData.id,
+					episode.seasonNumber,
+					episode.episodeNumber
+				),
 				searchTitles,
 				isAnime: seriesData.seriesType === 'anime' ? true : undefined,
 				isAdult: globalIncludeAdult && (seriesData.adult ?? false) ? true : undefined
@@ -3340,14 +3337,11 @@ export class MonitoringSearchService {
 				imdbId: seriesData.imdbId ?? undefined,
 				season: episode.seasonNumber,
 				episode: episode.episodeNumber,
-				absoluteEpisode:
-					seriesData.seriesType === 'anime'
-						? await getAbsoluteEpisodeNumber(
-								seriesData.id,
-								episode.seasonNumber,
-								episode.episodeNumber
-							)
-						: undefined,
+				absoluteEpisode: await getAbsoluteEpisodeNumber(
+					seriesData.id,
+					episode.seasonNumber,
+					episode.episodeNumber
+				),
 				searchTitles,
 				isAnime: seriesData.seriesType === 'anime' ? true : undefined,
 				isAdult: globalIncludeAdult && (seriesData.adult ?? false) ? true : undefined

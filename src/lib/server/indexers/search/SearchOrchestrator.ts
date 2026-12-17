@@ -217,6 +217,23 @@ const VIDEO_SIGNAL_PATTERN =
  * Built from DANGEROUS_EXTENSIONS + EXECUTABLE_EXTENSIONS in constants.ts.
  * Not user-configurable - these are security rules, not preferences.
  */
+/** Widest span read as an episode range rather than episode plus unrelated number. */
+const MAX_SEASON_ONE_SPAN = 200;
+
+/**
+ * The episode span of a season-1 release whose range the parser does not read:
+ * "S01e131 144" (Il Corsaro Blu strips the dash), "S01E131.E144". A trailing
+ * number too far from the start ("S01E05 1080p") is not a range end.
+ */
+function seasonOneEpisodeSpan(title: string): [number, number] | undefined {
+	const match = title.match(/\bS0*1E(\d{1,4})[\s._-]+E?(\d{1,4})(?![\d])/i);
+	if (!match) return undefined;
+	const start = Number(match[1]);
+	const end = Number(match[2]);
+	if (end <= start || end - start > MAX_SEASON_ONE_SPAN) return undefined;
+	return [start, end];
+}
+
 function buildDangerousExtensionPattern(extensions: string[]): RegExp {
 	const alternation = extensions
 		.map((ext) => ext.replace(/^\./, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -2118,7 +2135,29 @@ export class SearchOrchestrator {
 							episodeInfo.absoluteEpisode === targetAbsoluteEpisode
 					)
 				: [];
-			const allExactMatches = [...exactEpisodeMatches, ...animeAbsoluteMatches];
+			// Some trackers number a long run as one season, by absolute episode: Il
+			// Corsaro Blu's "Detective Conan S01e131 144" holds S06E01 (absolute 135).
+			// Past season 1 the absolute number exceeds season 1's episode count, so a
+			// season-1 release carrying it can only mean the absolute numbering.
+			const knownAbsoluteEpisode = isTvSearch(criteria) ? criteria.absoluteEpisode : undefined;
+			const absoluteInSeasonOneMatches =
+				knownAbsoluteEpisode !== undefined && targetSeason > 1
+					? parsedReleases.filter(({ release, episodeInfo }) => {
+							if (episodeInfo.season !== 1) return false;
+							if (episodeInfo.episodes?.includes(knownAbsoluteEpisode)) return true;
+							const span = seasonOneEpisodeSpan(release.title);
+							return (
+								span !== undefined &&
+								knownAbsoluteEpisode >= span[0] &&
+								knownAbsoluteEpisode <= span[1]
+							);
+						})
+					: [];
+			const allExactMatches = [
+				...exactEpisodeMatches,
+				...animeAbsoluteMatches,
+				...absoluteInSeasonOneMatches
+			];
 
 			const seasonPackMatches = parsedReleases.filter(
 				({ episodeInfo }) =>
