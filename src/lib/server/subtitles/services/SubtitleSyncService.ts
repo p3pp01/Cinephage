@@ -37,8 +37,9 @@ import {
 	openPathWithinBase,
 	resolveCanonicalRegularPathWithinBase,
 	resolveDestructivePathWithinBase,
-	resolvePathWithinBase,
-	resolveStoredSubtitlePath
+	resolveReadableVideoFileWithinBase,
+	resolveStoredSubtitlePath,
+	resolveVideoPathWithinBase
 } from '../subtitle-paths.js';
 
 /** Sync options for subtitle synchronization */
@@ -348,7 +349,9 @@ export class SubtitleSyncService {
 			);
 			if (!safeSubtitlePath) throw new Error('Refusing to sync a symlinked subtitle file');
 
-			const safeVideoPath = await resolveCanonicalRegularPathWithinBase(
+			// The video is only read, so the library entry must sit inside the
+			// media root but may be a symlink to a file elsewhere (e.g. downloads).
+			const safeVideoPath = await resolveReadableVideoFileWithinBase(
 				paths.videoBasePath,
 				videoPath
 			);
@@ -537,7 +540,7 @@ export class SubtitleSyncService {
 
 			return {
 				subtitlePath: await resolveStoredSubtitlePath(subtitle),
-				videoPath: file ? await resolvePathWithinBase(mediaPath, file.relativePath) : null,
+				videoPath: file ? resolveVideoPathWithinBase(mediaPath, file.relativePath) : null,
 				subtitleBasePath: mediaPath,
 				videoBasePath: mediaPath
 			};
@@ -586,9 +589,7 @@ export class SubtitleSyncService {
 
 			return {
 				subtitlePath: await resolveStoredSubtitlePath(subtitle),
-				videoPath: file
-					? await resolvePathWithinBase(mediaPath, basename(file.relativePath))
-					: null,
+				videoPath: file ? resolveVideoPathWithinBase(mediaPath, basename(file.relativePath)) : null,
 				subtitleBasePath: mediaPath,
 				videoBasePath: mediaPath
 			};

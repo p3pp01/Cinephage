@@ -15,8 +15,10 @@
  * Any missing owner (movie/episode/series/root folder/episode file) resolves to
  * null; callers must treat null as "cannot verify on disk".
  *
- * SubtitleSyncService uses these helpers for both subtitle and paired video
- * paths while retaining its multi-quality file lookup behavior.
+ * SubtitleSyncService uses these helpers for subtitle paths, and
+ * resolveVideoPathWithinBase / resolveReadableVideoFileWithinBase for the
+ * paired video: that one is only read, so a library symlink pointing outside
+ * the media root is allowed. It keeps its multi-quality file lookup behavior.
  */
 
 import { db } from '#lib/server/db/index.js';
@@ -30,7 +32,7 @@ import {
 } from '#lib/server/db/schema.js';
 import { inArray } from 'drizzle-orm';
 import { constants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /** A row from the `subtitles` table. */
@@ -128,6 +130,39 @@ export async function resolveCanonicalRegularPathWithinBase(
 	}
 
 	const stats = await lstat(canonicalCandidate).catch(() => null);
+	return stats?.isFile() ? canonicalCandidate : null;
+}
+
+/**
+ * Resolve a library video path for read-only use (the sync reference).
+ * Containment is checked on the library entry itself, not on what it points
+ * to: library entries are commonly symlinks into a download folder outside the
+ * media root, and the video is only read, never written or deleted. Returns the
+ * un-resolved library path when it lies inside the base, null otherwise. Do not
+ * use this for subtitle paths, which must stay inside the base after resolution.
+ */
+export function resolveVideoPathWithinBase(basePath: string, storedPath: string): string | null {
+	const normalizedBase = resolve(basePath);
+	const candidate = resolve(normalizedBase, storedPath.replace(/[\\/]+/g, sep));
+	return isWithinPath(candidate, normalizedBase) ? candidate : null;
+}
+
+/**
+ * Resolve a library video to the canonical path of the regular file it names,
+ * for reading. The library entry must be inside the base (see
+ * resolveVideoPathWithinBase); its symlink target may be anywhere.
+ */
+export async function resolveReadableVideoFileWithinBase(
+	basePath: string,
+	storedPath: string
+): Promise<string | null> {
+	const candidate = resolveVideoPathWithinBase(basePath, storedPath);
+	if (!candidate) return null;
+
+	const canonicalCandidate = await realpath(candidate).catch(() => null);
+	if (!canonicalCandidate) return null;
+
+	const stats = await stat(canonicalCandidate).catch(() => null);
 	return stats?.isFile() ? canonicalCandidate : null;
 }
 

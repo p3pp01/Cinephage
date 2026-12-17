@@ -25,7 +25,10 @@ vi.mock('#lib/server/db/index.js', () => ({
 const {
 	resolveDestructivePathWithinBase,
 	openPathWithinBase,
+	resolvePathWithinBase,
+	resolveReadableVideoFileWithinBase,
 	resolveStoredSubtitlePath,
+	resolveVideoPathWithinBase,
 	resolveStoredSubtitlePaths,
 	toStoredRelativePath
 } = await import('./subtitle-paths');
@@ -189,6 +192,47 @@ describe('subtitle-paths', () => {
 		expect(await resolveDestructivePathWithinBase(base, 'subtitle.en.srt')).toBeNull();
 		expect(await resolveDestructivePathWithinBase(base, 'safe-target.srt')).toBe(target);
 		await (await import('node:fs/promises')).rm(base, { recursive: true, force: true });
+	});
+
+	it('allows a library video symlinked outside the base but keeps subtitle paths strict', async () => {
+		const fs = await import('node:fs/promises');
+		const root = '/tmp/cinephage-subtitle-paths-video-link';
+		const base = join(root, 'library', 'Show', 'Season 01');
+		const outside = join(root, 'downloads');
+		await fs.rm(root, { recursive: true, force: true });
+		await fs.mkdir(base, { recursive: true });
+		await fs.mkdir(outside, { recursive: true });
+		await fs.writeFile(join(outside, 'episode.mkv'), 'video');
+		await fs.writeFile(join(outside, 'episode.en.srt'), 'subtitle');
+		await fs.symlink(join(outside, 'episode.mkv'), join(base, 'episode.mkv'));
+		await fs.symlink(join(outside, 'episode.en.srt'), join(base, 'episode.en.srt'));
+		await fs.symlink(join(outside, 'missing.mkv'), join(base, 'dangling.mkv'));
+		await fs.mkdir(join(base, 'folder.mkv'));
+
+		try {
+			const canonicalVideo = await fs.realpath(join(outside, 'episode.mkv'));
+			expect(resolveVideoPathWithinBase(base, 'episode.mkv')).toBe(join(base, 'episode.mkv'));
+			expect(await resolveReadableVideoFileWithinBase(base, 'episode.mkv')).toBe(canonicalVideo);
+			expect(await resolveReadableVideoFileWithinBase(base, join(base, 'episode.mkv'))).toBe(
+				canonicalVideo
+			);
+
+			// The library entry itself must still be inside the base.
+			expect(resolveVideoPathWithinBase(base, '../../../downloads/episode.mkv')).toBeNull();
+			expect(resolveVideoPathWithinBase(base, '..\\..\\..\\downloads\\episode.mkv')).toBeNull();
+			expect(
+				await resolveReadableVideoFileWithinBase(base, join(outside, 'episode.mkv'))
+			).toBeNull();
+			// Only existing regular files are readable.
+			expect(await resolveReadableVideoFileWithinBase(base, 'dangling.mkv')).toBeNull();
+			expect(await resolveReadableVideoFileWithinBase(base, 'folder.mkv')).toBeNull();
+
+			// Subtitle resolution still refuses a link whose target is outside the base.
+			expect(await resolvePathWithinBase(base, 'episode.en.srt')).toBeNull();
+			expect(await resolveDestructivePathWithinBase(base, 'episode.en.srt')).toBeNull();
+		} finally {
+			await fs.rm(root, { recursive: true, force: true });
+		}
 	});
 
 	it('preserves exclusive create, truncate, and append open semantics', async () => {

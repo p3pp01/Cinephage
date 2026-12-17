@@ -4,9 +4,12 @@ import * as fsPromises from 'node:fs/promises';
 import { eq } from 'drizzle-orm';
 import { createTestDb, destroyTestDb, type TestDatabase } from '../../../../test/db-helper';
 import {
+	episodeFiles,
+	episodes,
 	movieFiles,
 	movies,
 	rootFolders,
+	series,
 	subtitleProviders,
 	subtitles
 } from '#lib/server/db/schema.js';
@@ -589,5 +592,114 @@ describe('SubtitleSyncService.getSubtitlePaths', () => {
 		);
 		expect(await fsPromises.readFile(outsideTarget, 'utf8')).toBe('outside');
 		await rm(outsideDir, { recursive: true, force: true });
+	});
+
+	it('syncs against a library video symlinked to a file outside the series folder', async () => {
+		const libraryRoot = `${ROOT_PATH}-anime`;
+		const downloadsDir = `${ROOT_PATH}-downloads/tv/Call.of.the.Night.S01.Usagi`;
+		const seasonDir = `${libraryRoot}/Call of the Night/Season 01`;
+		const videoName = 'Call.of.the.Night.S01E01.mkv';
+		const downloadedVideo = `${downloadsDir}/${videoName}`;
+		const subtitleName = 'Call.of.the.Night.S01E01.en.srt';
+		await rm(libraryRoot, { recursive: true, force: true });
+		await rm(`${ROOT_PATH}-downloads`, { recursive: true, force: true });
+		await mkdir(seasonDir, { recursive: true });
+		await mkdir(downloadsDir, { recursive: true });
+		await writeFile(downloadedVideo, 'video');
+		await symlink(downloadedVideo, `${seasonDir}/${videoName}`);
+		await writeFile(`${seasonDir}/${subtitleName}`, '1\n00:00:00,000 --> 00:00:01,000\nHi\n');
+
+		await testDb.db.insert(rootFolders).values({
+			id: 'root-anime',
+			name: 'Anime',
+			path: libraryRoot,
+			mediaType: 'tv'
+		});
+		await testDb.db.insert(series).values({
+			id: 'series-cotn',
+			tmdbId: 202,
+			title: 'Call of the Night',
+			path: 'Call of the Night',
+			rootFolderId: 'root-anime'
+		});
+		await testDb.db.insert(episodes).values({
+			id: 'episode-cotn-1',
+			seriesId: 'series-cotn',
+			seasonNumber: 1,
+			episodeNumber: 1
+		});
+		await testDb.db.insert(episodeFiles).values({
+			id: 'episode-file-cotn-1',
+			seriesId: 'series-cotn',
+			seasonNumber: 1,
+			relativePath: `Season 01/${videoName}`,
+			episodeIds: ['episode-cotn-1']
+		});
+		await testDb.db.insert(subtitles).values({
+			id: 'sub-sync-symlinked-video',
+			episodeId: 'episode-cotn-1',
+			relativePath: subtitleName,
+			language: 'en',
+			format: 'srt'
+		});
+
+		vi.mocked(syncSubtitles).mockReset();
+		vi.mocked(syncSubtitles).mockImplementation(async (options) => {
+			await writeFile(options.outputPath!, 'synced');
+			return { success: true, offsetMs: 250, splitCount: 0, score: 1, alignmentTimeMs: 1 };
+		});
+
+		try {
+			const result = await SubtitleSyncService.getInstance().syncSubtitle(
+				'sub-sync-symlinked-video'
+			);
+
+			expect(result).toEqual({ success: true, offsetMs: 250 });
+			expect(syncSubtitles).toHaveBeenCalledWith(
+				expect.objectContaining({
+					referenceType: 'video',
+					referencePath: await fsPromises.realpath(downloadedVideo),
+					subtitlePath: `${await fsPromises.realpath(seasonDir)}/${subtitleName}`
+				})
+			);
+			expect(await fsPromises.readFile(`${seasonDir}/${subtitleName}`, 'utf8')).toBe('synced');
+			expect(await fsPromises.readFile(downloadedVideo, 'utf8')).toBe('video');
+		} finally {
+			await rm(libraryRoot, { recursive: true, force: true });
+			await rm(`${ROOT_PATH}-downloads`, { recursive: true, force: true });
+		}
+	});
+
+	it('rejects a movie video whose stored library path traverses outside the movie folder', async () => {
+		vi.mocked(syncSubtitles).mockReset();
+		const mediaDir = `${ROOT_PATH}/Test Movie (2024)`;
+		await mkdir(mediaDir, { recursive: true });
+		await writeFile(`${ROOT_PATH}/escaped.mkv`, 'video');
+		await writeFile(`${mediaDir}/traversal.en.srt`, '1\n00:00:00,000 --> 00:00:01,000\nHi\n');
+		await testDb.db.insert(movieFiles).values({
+			id: 'movie-file-traversal',
+			movieId: MOVIE_ID,
+			relativePath: '../escaped.mkv'
+		});
+		await testDb.db.insert(subtitles).values({
+			id: 'sub-sync-video-traversal',
+			movieId: MOVIE_ID,
+			movieFileId: 'movie-file-traversal',
+			relativePath: 'traversal.en.srt',
+			language: 'en',
+			format: 'srt'
+		});
+
+		try {
+			const result = await SubtitleSyncService.getInstance().syncSubtitle(
+				'sub-sync-video-traversal'
+			);
+
+			expect(result.success).toBe(false);
+			expect(result.error).toBe('Video file not found for syncing');
+			expect(syncSubtitles).not.toHaveBeenCalled();
+		} finally {
+			await testDb.db.delete(movieFiles).where(eq(movieFiles.id, 'movie-file-traversal'));
+		}
 	});
 });
