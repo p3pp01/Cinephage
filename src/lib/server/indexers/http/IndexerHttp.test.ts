@@ -116,4 +116,33 @@ describe('IndexerHttp', () => {
 		clearSolvedSessions();
 		fetchSpy.mockRestore();
 	});
+
+	it('tries first the mirror holding a clearance, then the configured order', async () => {
+		clearSolvedSessions();
+		rememberSolvedSession('mirror-b.example', SOLVED_USER_AGENT, [
+			{ name: 'cf_clearance', value: 'for-b' }
+		]);
+		const client = new IndexerHttp({
+			indexerId: 'failover-order-indexer',
+			indexerName: 'Failover Order Indexer',
+			baseUrl: 'https://mirror-a.example',
+			alternateUrls: ['https://mirror-b.example', 'https://mirror-c.example'],
+			rateLimit: { requests: 100, periodMs: 1000, burst: 100 },
+			defaultTimeout: 1000
+		});
+
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(new Response('ok', { status: 200 }));
+
+		await client.get('https://mirror-a.example/search/?q=dune');
+
+		expect(String(fetchSpy.mock.calls[0][0])).toBe('https://mirror-b.example/search/?q=dune');
+		const headers = fetchSpy.mock.calls[0][1]?.headers as Record<string, string>;
+		expect(headers['Cookie']).toContain('cf_clearance=for-b');
+		expect(headers['User-Agent']).toBe(SOLVED_USER_AGENT);
+
+		clearSolvedSessions();
+		fetchSpy.mockRestore();
+	});
 });
