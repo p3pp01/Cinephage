@@ -16,6 +16,7 @@ const addToQueue = vi.fn();
 const resolveDownload = vi.fn();
 const getIndexerConfig = vi.fn();
 const logWarn = vi.fn();
+const checkPackContents = vi.fn();
 
 vi.mock('#lib/logging/index.js', () => {
 	const logger = { info: vi.fn(), debug: vi.fn(), warn: logWarn, error: vi.fn() };
@@ -62,6 +63,8 @@ vi.mock('#lib/server/monitoring/specifications/BlocklistSpecification.js', () =>
 vi.mock('#lib/server/acquisition/AcquisitionService.js', () => ({
 	acquisitionService: { cancelIntent: vi.fn() }
 }));
+
+vi.mock('../pack-contents-gate.js', () => ({ checkPackContentsForGrab: checkPackContents }));
 
 vi.mock('#lib/server/indexers/IndexerManager.js', () => ({
 	getIndexerManager: async () => ({ getIndexer: getIndexerConfig })
@@ -111,6 +114,7 @@ describe('TorrentHandler magnet fallback', () => {
 		resolveDownload.mockReset().mockResolvedValue({ success: true, magnetUrl: MAGNET });
 		getIndexerConfig.mockReset();
 		logWarn.mockReset();
+		checkPackContents.mockReset().mockResolvedValue({ allowed: true });
 	});
 
 	it('proceeds on a magnet when the indexer does not declare the setting', async () => {
@@ -174,5 +178,56 @@ describe('TorrentHandler magnet fallback', () => {
 
 		expect(result.success).toBe(true);
 		expect(addDownload).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('TorrentHandler pack contents', () => {
+	function packRequest(isAutomatic: boolean): GrabRequest {
+		const base = request() as unknown as {
+			release: { title: string };
+			options: { isAutomatic: boolean };
+		};
+		base.release.title = 'Detective Conan S01e131 144';
+		base.options.isAutomatic = isAutomatic;
+		return base as unknown as GrabRequest;
+	}
+	const conanTarget = {
+		seriesId: 'conan',
+		seasonNumber: 6,
+		episodeIds: ['s6e1'],
+		mediaType: 'tv'
+	} as unknown as ResolvedContext;
+
+	beforeEach(() => {
+		addDownload.mockReset().mockResolvedValue('0c309339');
+		addToQueue.mockReset().mockResolvedValue({ id: 'queue-1' });
+		resolveDownload.mockReset().mockResolvedValue({ success: true, magnetUrl: MAGNET });
+		getIndexerConfig.mockReset().mockResolvedValue({ id: 'indexer-1', settings: {} });
+		checkPackContents.mockReset();
+	});
+
+	it('stops an automatic grab the file-list check refuses', async () => {
+		checkPackContents.mockResolvedValue({
+			allowed: false,
+			reason: 'Pack holds S05E22, not the wanted S06E01'
+		});
+
+		const result = await new TorrentHandler().handle(packRequest(true), conanTarget);
+
+		expect(result).toEqual({ success: false, error: 'Pack holds S05E22, not the wanted S06E01' });
+		expect(checkPackContents).toHaveBeenCalledWith({
+			releaseTitle: 'Detective Conan S01e131 144',
+			seriesId: 'conan',
+			targetEpisodeIds: ['s6e1'],
+			files: null
+		});
+		expect(addDownload).not.toHaveBeenCalled();
+	});
+
+	it('leaves a manual grab to the person who picked it', async () => {
+		const result = await new TorrentHandler().handle(packRequest(false), conanTarget);
+
+		expect(checkPackContents).not.toHaveBeenCalled();
+		expect(result.success).toBe(true);
 	});
 });
