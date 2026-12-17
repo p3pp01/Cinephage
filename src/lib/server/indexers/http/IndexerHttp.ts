@@ -101,6 +101,29 @@ export interface IndexerHttpConfig {
 const cookieJars = new Map<string, Map<string, string>>();
 
 /**
+ * Browser solves in progress, per host. A search fans out into several
+ * variants at once, and each used to hit the challenge and launch its own
+ * browser for the same host. The first one now solves; the others wait for it
+ * and replay over plain HTTP with the cookies and User-Agent it stored. Settles
+ * to whether the solve succeeded, and never rejects.
+ */
+const inFlightBrowserSolves = new Map<string, Promise<boolean>>();
+
+/** Wait for another request's browser solve, giving up when our own request is aborted. */
+function waitForSharedSolve(solve: Promise<boolean>, signal?: AbortSignal): Promise<boolean> {
+	if (!signal) return solve;
+	if (signal.aborted) return Promise.reject(new Error('Aborted'));
+	return new Promise<boolean>((resolve, reject) => {
+		const onAbort = () => reject(new Error('Aborted'));
+		signal.addEventListener('abort', onAbort, { once: true });
+		void solve.then((solved) => {
+			signal.removeEventListener('abort', onAbort);
+			resolve(solved);
+		});
+	});
+}
+
+/**
  * Unified HTTP client for indexer requests.
  *
  * Features:
@@ -269,7 +292,8 @@ export class IndexerHttp {
 		url: string,
 		options: ResolvedHttpOptions,
 		headers: Record<string, string>,
-		skipCaptchaSolver = false
+		skipCaptchaSolver = false,
+		afterSharedSolve = false
 	): Promise<HttpResponse> {
 		if (options.signal?.aborted) {
 			throw new Error('Aborted');
@@ -327,105 +351,144 @@ export class IndexerHttp {
 					// challenge that arrived first.
 					captchaSolverAvailable =
 						captchaSolver.isAvailable() || (await captchaSolver.waitUntilReady());
+					const solveKey = hostOf(url) ?? host;
+					const sharedSolve = inFlightBrowserSolves.get(solveKey);
+					if (captchaSolverAvailable && sharedSolve && !afterSharedSolve) {
+						this.log.info(
+							{ url, host },
+							'Cloudflare detected, waiting for the browser solve already running for this host'
+						);
+						if (await waitForSharedSolve(sharedSolve, options.signal)) {
+							// Replay once over plain HTTP. Headers are rebuilt so they carry
+							// the cookies and User-Agent the shared solve just stored.
+							return await this.doFetch(
+								url,
+								options,
+								this.buildRequestHeaders(url, options.headers),
+								skipCaptchaSolver,
+								true
+							);
+						}
+						// The shared solve failed. If that started the host's cool-down,
+						// report the challenge instead of launching another browser.
+						if (browserSolveCooldownUntil(host) !== undefined) {
+							throw new CloudflareProtectedError(host, response.status);
+						}
+					}
+
 					if (captchaSolverAvailable) {
 						this.log.info({ url, host }, 'Cloudflare detected, fetching through browser');
 						const solveStartedAt = Date.now();
 
-						// Fetch directly through the browser - this bypasses JA3/TLS fingerprinting
-						// that prevents Node.js fetch from working even with valid cookies
-						const fetchResult = await captchaSolver.fetch({
-							url,
-							method: options.method,
-							body: options.body?.toString(),
-							timeout: Math.max(options.timeout / 1000, 60),
-							signal: options.signal,
-							// Inject stored session cookies so the browser request is
-							// authenticated (e.g. tracker auth cookies from AuthManager).
-							cookies: CookieStore.toPlaywrightCookies(
-								Object.fromEntries(this.getCookieJar()),
-								host
-							)
-						});
+						let settleSolve: (solved: boolean) => void = () => {};
+						const solve = new Promise<boolean>((resolve) => (settleSolve = resolve));
+						inFlightBrowserSolves.set(solveKey, solve);
+						let solved = false;
 
-						if (fetchResult.success) {
-							recordBrowserSolveSuccess(host);
-							this.log.info(
-								{
-									host,
+						try {
+							// Fetch directly through the browser - this bypasses JA3/TLS fingerprinting
+							// that prevents Node.js fetch from working even with valid cookies
+							const fetchResult = await captchaSolver.fetch({
+								url,
+								method: options.method,
+								body: options.body?.toString(),
+								timeout: Math.max(options.timeout / 1000, 60),
+								signal: options.signal,
+								// Inject stored session cookies so the browser request is
+								// authenticated (e.g. tracker auth cookies from AuthManager).
+								cookies: CookieStore.toPlaywrightCookies(
+									Object.fromEntries(this.getCookieJar()),
+									host
+								)
+							});
+
+							if (fetchResult.success) {
+								recordBrowserSolveSuccess(host);
+								this.log.info(
+									{
+										host,
+										status: fetchResult.status,
+										bodyLength: fetchResult.body.length,
+										timeMs: fetchResult.timeMs
+									},
+									'Browser fetch succeeded'
+								);
+
+								// Keep what the solve actually earned: its cookies (a fresh
+								// clearance is minted for this path) and the UA it used.
+								// Without this the next request starts from the challenge
+								// again and pays for another browser launch.
+								rememberSolvedUserAgent(host, fetchResult.userAgent);
+								const solvedCookies = fetchResult.cookies ?? [];
+								for (const cookie of solvedCookies) {
+									if (cookie?.name) this.setCookie(cookie.name, cookie.value ?? '');
+								}
+								if (solvedCookies.length > 0) {
+									this.log.debug(
+										{ host, cookieNames: solvedCookies.map((cookie) => cookie.name) },
+										'Stored cookies from browser solve'
+									);
+								}
+								solved = true;
+
+								const responseHeaders = new Headers();
+								if (fetchResult.headers) {
+									for (const [key, value] of Object.entries(fetchResult.headers)) {
+										if (value !== undefined) {
+											responseHeaders.set(key, value);
+										}
+									}
+								}
+
+								// Return the browser-fetched response
+								return {
+									body: fetchResult.body,
 									status: fetchResult.status,
-									bodyLength: fetchResult.body.length,
-									timeMs: fetchResult.timeMs
-								},
-								'Browser fetch succeeded'
-							);
-
-							// Keep what the solve actually earned: its cookies (a fresh
-							// clearance is minted for this path) and the UA it used.
-							// Without this the next request starts from the challenge
-							// again and pays for another browser launch.
-							rememberSolvedUserAgent(host, fetchResult.userAgent);
-							const solvedCookies = fetchResult.cookies ?? [];
-							for (const cookie of solvedCookies) {
-								if (cookie?.name) this.setCookie(cookie.name, cookie.value ?? '');
+									headers: responseHeaders,
+									url: fetchResult.url
+								};
 							}
-							if (solvedCookies.length > 0) {
-								this.log.debug(
-									{ host, cookieNames: solvedCookies.map((cookie) => cookie.name) },
-									'Stored cookies from browser solve'
+
+							// Browser fetch failed. A solve cut off by the search timeout
+							// counts against the host as well (see browser-solve-cooldown).
+							const counted = recordBrowserSolveFailure(host, solveStartedAt);
+							const cooldownStarted = browserSolveCooldownUntil(host);
+							if (counted && cooldownStarted !== undefined) {
+								this.log.warn(
+									{ host, cooldownUntil: new Date(cooldownStarted).toISOString() },
+									'Browser solves keep failing for this host; pausing them'
 								);
 							}
 
-							const responseHeaders = new Headers();
-							if (fetchResult.headers) {
-								for (const [key, value] of Object.entries(fetchResult.headers)) {
-									if (value !== undefined) {
-										responseHeaders.set(key, value);
-									}
-								}
+							if (options.signal?.aborted) {
+								// The caller's abort (early-exit sibling or search
+								// timeout) closed the browser mid-solve. Classify as a
+								// clean cancellation so it is neither retried, recorded
+								// as a bypass failure, nor logged as a warning.
+								this.log.debug({ host, error: fetchResult.error }, 'Browser fetch cancelled');
+								throw new Error('Aborted');
 							}
 
-							// Return the browser-fetched response
-							return {
-								body: fetchResult.body,
-								status: fetchResult.status,
-								headers: responseHeaders,
-								url: fetchResult.url
-							};
-						}
-
-						// Browser fetch failed. A solve cut off by the search timeout
-						// counts against the host as well (see browser-solve-cooldown).
-						const counted = recordBrowserSolveFailure(host, solveStartedAt);
-						const cooldownStarted = browserSolveCooldownUntil(host);
-						if (counted && cooldownStarted !== undefined) {
 							this.log.warn(
-								{ host, cooldownUntil: new Date(cooldownStarted).toISOString() },
-								'Browser solves keep failing for this host; pausing them'
+								{
+									host,
+									error: fetchResult.error
+								},
+								'Browser fetch failed'
 							);
-						}
 
-						if (options.signal?.aborted) {
-							// The caller's abort (early-exit sibling or search
-							// timeout) closed the browser mid-solve. Classify as a
-							// clean cancellation so it is neither retried, recorded
-							// as a bypass failure, nor logged as a warning.
-							this.log.debug({ host, error: fetchResult.error }, 'Browser fetch cancelled');
-							throw new Error('Aborted');
-						}
-
-						this.log.warn(
-							{
+							throw new CloudflareBypassError(
 								host,
-								error: fetchResult.error
-							},
-							'Browser fetch failed'
-						);
-
-						throw new CloudflareBypassError(
-							host,
-							fetchResult.error ?? 'Browser fetch failed',
-							'cloudflare'
-						);
+								fetchResult.error ?? 'Browser fetch failed',
+								'cloudflare'
+							);
+						} finally {
+							// Release waiters only now: on success the cookies and UA are stored.
+							if (inFlightBrowserSolves.get(solveKey) === solve) {
+								inFlightBrowserSolves.delete(solveKey);
+							}
+							settleSolve(solved);
+						}
 					}
 				}
 
