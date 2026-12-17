@@ -240,29 +240,19 @@ export class IndexerHttp {
 	): Promise<HttpResponse> {
 		const errors: string[] = [];
 
-		// Try primary URL first
-		try {
-			return await this.executeSingleRequest(url, options);
-		} catch (error) {
-			if (error instanceof Error && error.message === 'Aborted') {
-				throw error;
-			}
-
-			const message = error instanceof Error ? error.message : String(error);
-			errors.push(`${url}: ${message}`);
-			this.log.debug({ url, error: message }, 'Primary URL failed');
-		}
-
-		// Try alternate URLs
-		for (const altBaseUrl of this.config.alternateUrls) {
-			const altUrl = this.replaceBaseUrl(url, this.config.baseUrl, altBaseUrl);
+		for (const [index, base] of this.failoverOrder(url).entries()) {
+			const target =
+				base === this.config.baseUrl ? url : this.replaceBaseUrl(url, this.config.baseUrl, base);
+			const isPrimaryUrl = target === url;
 
 			try {
-				this.log.debug({ altUrl }, 'Trying alternate URL');
-				await this.delay(500); // Small delay before failover
+				if (index > 0) {
+					this.log.debug({ altUrl: target }, 'Trying alternate URL');
+					await this.delay(500); // Small delay before failover
+				}
 
-				const response = await this.executeSingleRequest(altUrl, options);
-				this.log.info({ altUrl }, 'Alternate URL succeeded');
+				const response = await this.executeSingleRequest(target, options);
+				if (!isPrimaryUrl) this.log.info({ altUrl: target }, 'Alternate URL succeeded');
 				return response;
 			} catch (error) {
 				if (error instanceof Error && error.message === 'Aborted') {
@@ -270,12 +260,34 @@ export class IndexerHttp {
 				}
 
 				const message = error instanceof Error ? error.message : String(error);
-				errors.push(`${altUrl}: ${message}`);
-				this.log.debug({ altUrl, error: message }, 'Alternate URL failed');
+				errors.push(`${target}: ${message}`);
+				this.log.debug(
+					{ url: target, error: message },
+					index === 0 ? 'Primary URL failed' : 'Alternate URL failed'
+				);
 			}
 		}
 
 		throw new Error(`All URLs failed: ${errors.join('; ')}`);
+	}
+
+	/**
+	 * Base URLs in the order to try them for `url`. Mirrors holding a Cloudflare
+	 * clearance go first: on a mirror without one every request waits for a
+	 * browser solve (a minute, and it may fail) before failing over, while a
+	 * cleared mirror answers over plain HTTP. Otherwise the configured order.
+	 */
+	private failoverOrder(url: string): string[] {
+		const bases = [this.config.baseUrl, ...this.config.alternateUrls];
+		if (!url.startsWith(this.config.baseUrl)) return bases;
+
+		const hasClearance = (base: string) => {
+			const host = hostOf(base);
+			return host !== undefined && Object.keys(getSolvedCookies(host)).length > 0;
+		};
+		const cleared = bases.filter(hasClearance);
+		if (cleared.length === 0 || hasClearance(this.config.baseUrl)) return bases;
+		return [...cleared, ...bases.filter((base) => !hasClearance(base))];
 	}
 
 	/**
