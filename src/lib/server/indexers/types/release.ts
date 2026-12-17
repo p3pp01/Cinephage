@@ -433,29 +433,41 @@ export function formatSize(bytes: number): string {
 	return `${(bytes / Math.pow(k, i)).toFixed(2)} ${units[i]}`;
 }
 
+const SIZE_UNIT_MULTIPLIERS: Record<string, number> = {
+	B: 1,
+	KB: 1024,
+	KIB: 1024,
+	MB: 1024 * 1024,
+	MIB: 1024 * 1024,
+	GB: 1024 * 1024 * 1024,
+	GIB: 1024 * 1024 * 1024,
+	TB: 1024 * 1024 * 1024 * 1024,
+	TIB: 1024 * 1024 * 1024 * 1024
+};
+
 /**
- * Parse a size string into bytes
+ * Parse a size string into bytes.
+ *
+ * Takes the first "<number> <unit>" found anywhere in the text, like
+ * Jackett/Prowlarr do, because scraped size cells often carry extra text: on
+ * 1337x the cell reads "7.4 GB" followed by a hidden seeders span, so its text
+ * is "7.4 GB1552". The unit only has to be not followed by another letter
+ * ("GB1552" matches, "GBytes" does not). A bare number is taken as bytes.
  */
 export function parseSize(sizeStr: string): number {
-	const match = sizeStr.match(/^([\d.]+)\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$/i);
+	const text = sizeStr.trim();
+
+	if (/^\d+(?:\.\d+)?$/.test(text)) {
+		return Math.round(parseFloat(text));
+	}
+
+	const match = text.match(/(\d+(?:\.\d+)?)\s*(KiB|MiB|GiB|TiB|KB|MB|GB|TB|B)(?![a-z])/i);
 	if (!match) return 0;
 
 	const value = parseFloat(match[1]);
-	const unit = (match[2] || 'B').toUpperCase();
+	const unit = match[2].toUpperCase();
 
-	const multipliers: Record<string, number> = {
-		B: 1,
-		KB: 1024,
-		KIB: 1024,
-		MB: 1024 * 1024,
-		MIB: 1024 * 1024,
-		GB: 1024 * 1024 * 1024,
-		GIB: 1024 * 1024 * 1024,
-		TB: 1024 * 1024 * 1024 * 1024,
-		TIB: 1024 * 1024 * 1024 * 1024
-	};
-
-	return Math.round(value * (multipliers[unit] || 1));
+	return Math.round(value * SIZE_UNIT_MULTIPLIERS[unit]);
 }
 
 /**
