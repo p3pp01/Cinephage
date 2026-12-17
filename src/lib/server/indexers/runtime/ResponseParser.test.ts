@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ResponseParser } from './ResponseParser';
+import { ResponseParser, matchesAllKeywords } from './ResponseParser';
 import { createTemplateEngine } from '../engine/TemplateEngine';
 import { createFilterEngine } from '../engine/FilterEngine';
 import { createSelectorEngine } from '../engine/SelectorEngine';
@@ -290,5 +290,102 @@ describe('ResponseParser - sequential .Result on HTML rows', () => {
 		expect(result.releases[0].downloadUrl).toBe(
 			'https://example.test/dl/Some.Release.1080p.torrent'
 		);
+	});
+});
+
+describe('matchesAllKeywords (Cardigann andmatch)', () => {
+	it('needs every keyword in the title, ignoring case', () => {
+		expect(matchesAllKeywords('Dune Part Two 2024 1080p', 'dune two')).toBe(true);
+		expect(matchesAllKeywords('Dune 2021 720p', 'dune two')).toBe(false);
+	});
+
+	it('skips one-character parts and the words and/the/an', () => {
+		// Il Corsaro Blu's keywordsfilters turn "S01E05" into "1 5"
+		expect(matchesAllKeywords('Show S01E05 ITA', 'Show 1 5')).toBe(true);
+		expect(matchesAllKeywords('Lord of Rings', 'The Lord and an Rings')).toBe(true);
+	});
+
+	it('matches everything when there are no usable keywords', () => {
+		expect(matchesAllKeywords('Anything', '')).toBe(true);
+		expect(matchesAllKeywords('Anything', 'a the')).toBe(true);
+	});
+
+	it('cuts the keywords to the character limit first', () => {
+		expect(matchesAllKeywords('Dune 2021', 'Dune Messiah', 4)).toBe(true);
+		expect(matchesAllKeywords('Dune 2021', 'Dune Messiah')).toBe(false);
+	});
+
+	it('splits on non-letters across scripts', () => {
+		expect(matchesAllKeywords('日常 第1話', '日常')).toBe(true);
+		expect(matchesAllKeywords('Amélie 2001', 'amélie')).toBe(true);
+	});
+});
+
+describe('ResponseParser - Cardigann andmatch row filter', () => {
+	const html = `<table class="list"><tbody>
+		<tr><td><a class="t">Dune Part Two 2024 1080p</a></td></tr>
+		<tr><td><a class="t">Dune 2021 720p</a></td></tr>
+		<tr><td><a class="t">Oscar Ink 115 graphic novel</a></td></tr>
+	</tbody></table>`;
+
+	function createAndmatchParser(filters: unknown[]): ResponseParser {
+		const definition = {
+			id: 'test-html-indexer',
+			name: 'Test HTML Indexer',
+			type: 'public',
+			protocol: 'torrent',
+			links: ['https://example.test'],
+			caps: {},
+			search: {
+				paths: [{ path: '/search', method: 'get', inputs: {} }],
+				response: { type: 'html' },
+				rows: { selector: 'table.list > tbody > tr', filters },
+				fields: {
+					title: { selector: 'a.t' },
+					download: { text: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567' }
+				}
+			}
+		} as unknown as YamlDefinition;
+		const templateEngine = createTemplateEngine();
+		const filterEngine = createFilterEngine(templateEngine);
+		const selectorEngine = createSelectorEngine(templateEngine, filterEngine);
+		return new ResponseParser(definition, templateEngine, filterEngine, selectorEngine);
+	}
+
+	const titles = (r: { releases: { title: string }[] }) => r.releases.map((x) => x.title);
+
+	it('keeps only releases whose title has every search keyword (no args, as on Il Corsaro Blu)', () => {
+		const parser = createAndmatchParser([{ name: 'andmatch' }]);
+		const result = parser.parse(html, undefined, { ...context, keywords: 'dune two' });
+		expect(result.errors).toHaveLength(0);
+		expect(titles(result)).toEqual(['Dune Part Two 2024 1080p']);
+	});
+
+	it('does not filter when the request has no keywords', () => {
+		const parser = createAndmatchParser([{ name: 'andmatch' }]);
+		const result = parser.parse(html, undefined, context);
+		expect(titles(result)).toHaveLength(3);
+	});
+
+	it('does not filter ID searches', () => {
+		const parser = createAndmatchParser([{ name: 'andmatch' }]);
+		const result = parser.parse(html, undefined, {
+			...context,
+			keywords: 'dune two',
+			idSearch: true
+		});
+		expect(titles(result)).toHaveLength(3);
+	});
+
+	it('applies a numeric argument as a character limit', () => {
+		const parser = createAndmatchParser([{ name: 'andmatch', args: 4 }]);
+		const result = parser.parse(html, undefined, { ...context, keywords: 'dune two' });
+		expect(titles(result)).toEqual(['Dune Part Two 2024 1080p', 'Dune 2021 720p']);
+	});
+
+	it('keeps the row-text regex behaviour for a non-numeric argument', () => {
+		const parser = createAndmatchParser([{ name: 'andmatch', args: 'Oscar' }]);
+		const result = parser.parse(html, undefined, { ...context, keywords: 'dune' });
+		expect(titles(result)).toEqual(['Oscar Ink 115 graphic novel']);
 	});
 });

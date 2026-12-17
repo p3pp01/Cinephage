@@ -27,6 +27,10 @@ export interface HttpRequest {
 	headers: Record<string, string>;
 	body?: string | URLSearchParams;
 	searchPath: SearchPathBlock | null;
+	/** `.Keywords` used for this request (after keywordsfilters), for Cardigann andmatch. */
+	keywords?: string;
+	/** True when this request searched by an ID the definition supports. */
+	idSearch?: boolean;
 }
 
 /**
@@ -311,9 +315,11 @@ export class RequestBuilder {
 				? queryKeywordsVar
 				: this.buildKeywords(pathCriteria);
 		this.templateEngine.setVariable('.Query.Keywords', queryKeywords);
-		this.templateEngine.setVariable('.Keywords', this.applyKeywordsFilters(queryKeywords, search));
+		const keywords = this.applyKeywordsFilters(queryKeywords, search);
+		const idTokens = this.buildIdTokens(pathCriteria);
+		this.templateEngine.setVariable('.Keywords', keywords);
 		this.templateEngine.setVariable('.Categories', catTrackerIds);
-		this.templateEngine.setVariable('.Query.IdTokens', this.buildIdTokens(pathCriteria));
+		this.templateEngine.setVariable('.Query.IdTokens', idTokens);
 
 		// Get search paths - filtered by content-type, not by the category restriction
 		const paths = this.getSearchPaths(search);
@@ -323,7 +329,7 @@ export class RequestBuilder {
 			const request = this.buildRequestForPath(path, search, catTrackerIds);
 			if (request && !seenUrls.has(request.url)) {
 				seenUrls.add(request.url);
-				requests.push(request);
+				requests.push({ ...request, keywords, idSearch: idTokens !== '' });
 			}
 		}
 
