@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { deriveSeriesSubtitleProgress, deriveSubtitleProgress } from './subtitle-status-display.js';
+import {
+	deriveSeasonSubtitleCoverage,
+	deriveSeriesSubtitleProgress,
+	deriveSubtitleProgress
+} from './subtitle-status-display.js';
 import type { SubtitleStatusSummary } from './subtitle-status-display.js';
 import type { LanguageProfileV2 } from '#lib/shared/language-profile.js';
 
@@ -130,5 +134,47 @@ describe('deriveSeriesSubtitleProgress', () => {
 			satisfiedViaCutoff: false,
 			state: 'missing'
 		});
+	});
+});
+
+describe('deriveSeasonSubtitleCoverage', () => {
+	const file = { id: 'f' };
+	const counts = (satisfiedCount: number, totalRequirements = 1, satisfiedViaCutoff = false) => ({
+		satisfiedCount,
+		totalRequirements,
+		satisfiedViaCutoff
+	});
+
+	it('returns null when no episode has a file', () => {
+		expect(deriveSeasonSubtitleCoverage([{ file: null, subtitles: [{}] }])).toBeNull();
+	});
+
+	it('counts only episodes whose requirements are met, not any subtitle', () => {
+		// English on disk but the profile wants Italian: not covered.
+		const coverage = deriveSeasonSubtitleCoverage([
+			{ file, subtitles: [{}], subtitleCounts: counts(0) },
+			{ file, subtitles: [{}, {}], subtitleCounts: counts(1) },
+			{ file, subtitles: [{}], subtitleCounts: counts(0) }
+		]);
+		expect(coverage).toEqual({ covered: 1, total: 3 });
+	});
+
+	it('treats a met cutoff as covered and partial progress as not covered', () => {
+		const coverage = deriveSeasonSubtitleCoverage([
+			{ file, subtitleCounts: counts(1, 2, true) },
+			{ file, subtitleCounts: counts(1, 2, false) },
+			{ file, subtitleCounts: counts(2, 2, false) }
+		]);
+		expect(coverage).toEqual({ covered: 2, total: 3 });
+	});
+
+	it('falls back to any subtitle when an episode has no requirement counts', () => {
+		const coverage = deriveSeasonSubtitleCoverage([
+			{ file, subtitles: [{}], subtitleCounts: null },
+			{ file, subtitles: [] },
+			{ file, subtitles: [{}], subtitleCounts: counts(0, 0) },
+			{ file: null, subtitles: [{}] }
+		]);
+		expect(coverage).toEqual({ covered: 2, total: 3 });
 	});
 });
