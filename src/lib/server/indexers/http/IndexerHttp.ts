@@ -106,13 +106,24 @@ export interface IndexerHttpConfig {
 const cookieJars = new Map<string, Map<string, string>>();
 
 /**
+ * How a shared browser solve ended, for the requests waiting on it:
+ * - `solved`: cookies and User-Agent are stored; replay over plain HTTP.
+ * - `failed`: the browser tried this host and failed. Another browser right
+ *   away would most likely fail the same way, so waiters fail too.
+ * - `abandoned`: the solve ended without an answer about the host - its own
+ *   request was cancelled, or it hung past its worst case. One waiter takes
+ *   the solve over and the others wait for that one.
+ */
+type SharedSolveOutcome = 'solved' | 'failed' | 'abandoned';
+
+/**
  * Browser solves in progress, per host. A search fans out into several
  * variants at once, and each used to hit the challenge and launch its own
  * browser for the same host. The first one now solves; the others wait for it
- * and replay over plain HTTP with the cookies and User-Agent it stored. Settles
- * to whether the solve succeeded, and never rejects.
+ * and replay over plain HTTP with the cookies and User-Agent it stored. Never
+ * rejects.
  */
-const inFlightBrowserSolves = new Map<string, Promise<boolean>>();
+const inFlightBrowserSolves = new Map<string, Promise<SharedSolveOutcome>>();
 
 /**
  * Slack past a solve's own worst case (queueing for a browser slot, then its
@@ -121,15 +132,18 @@ const inFlightBrowserSolves = new Map<string, Promise<boolean>>();
 const SHARED_SOLVE_GRACE_MS = 30_000;
 
 /** Wait for another request's browser solve, giving up when our own request is aborted. */
-function waitForSharedSolve(solve: Promise<boolean>, signal?: AbortSignal): Promise<boolean> {
+function waitForSharedSolve(
+	solve: Promise<SharedSolveOutcome>,
+	signal?: AbortSignal
+): Promise<SharedSolveOutcome> {
 	if (!signal) return solve;
 	if (signal.aborted) return Promise.reject(new Error('Aborted'));
-	return new Promise<boolean>((resolve, reject) => {
+	return new Promise<SharedSolveOutcome>((resolve, reject) => {
 		const onAbort = () => reject(new Error('Aborted'));
 		signal.addEventListener('abort', onAbort, { once: true });
-		void solve.then((solved) => {
+		void solve.then((outcome) => {
 			signal.removeEventListener('abort', onAbort);
-			resolve(solved);
+			resolve(outcome);
 		});
 	});
 }
@@ -375,13 +389,18 @@ export class IndexerHttp {
 					captchaSolverAvailable =
 						captchaSolver.isAvailable() || (await captchaSolver.waitUntilReady());
 					const solveKey = hostOf(url) ?? host;
-					const sharedSolve = inFlightBrowserSolves.get(solveKey);
-					if (captchaSolverAvailable && sharedSolve && !afterSharedSolve) {
+					// Wait while another request's solve runs for this host. When that
+					// solve is abandoned, every waiter wakes at once: the first to run
+					// registers its own solve below, synchronously, and the others find
+					// it here and wait again, so only one browser takes over.
+					let sharedSolve = afterSharedSolve ? undefined : inFlightBrowserSolves.get(solveKey);
+					while (captchaSolverAvailable && sharedSolve) {
 						this.log.info(
 							{ url, host },
 							'Cloudflare detected, waiting for the browser solve already running for this host'
 						);
-						if (await waitForSharedSolve(sharedSolve, options.signal)) {
+						const outcome = await waitForSharedSolve(sharedSolve, options.signal);
+						if (outcome === 'solved') {
 							// Replay once over plain HTTP. Headers are rebuilt so they carry
 							// the cookies and User-Agent the shared solve just stored.
 							return await this.doFetch(
@@ -392,21 +411,35 @@ export class IndexerHttp {
 								true
 							);
 						}
-						// The shared solve failed. If that started the host's cool-down,
-						// report the challenge instead of launching another browser.
+						if (outcome === 'failed') {
+							this.log.debug(
+								{ url, host },
+								'The browser solve this request waited for failed; not launching another'
+							);
+							throw new CloudflareBypassError(
+								host,
+								'The browser solve for this host just failed',
+								'cloudflare'
+							);
+						}
+						// Abandoned. If the host's cool-down started meanwhile, report
+						// the challenge instead of launching another browser.
 						if (browserSolveCooldownUntil(host) !== undefined) {
 							throw new CloudflareProtectedError(host, response.status);
 						}
+						sharedSolve = inFlightBrowserSolves.get(solveKey);
 					}
 
 					if (captchaSolverAvailable) {
 						this.log.info({ url, host }, 'Cloudflare detected, fetching through browser');
 						const solveStartedAt = Date.now();
 
-						let settleSolve: (solved: boolean) => void = () => {};
-						const solve = new Promise<boolean>((resolve) => (settleSolve = resolve));
+						let settleSolve: (outcome: SharedSolveOutcome) => void = () => {};
+						const solve = new Promise<SharedSolveOutcome>((resolve) => (settleSolve = resolve));
 						inFlightBrowserSolves.set(solveKey, solve);
-						let solved = false;
+						// Anything that ends the solve without an answer about the host
+						// (our caller's abort, an unexpected throw) leaves it abandoned.
+						let outcome: SharedSolveOutcome = 'abandoned';
 
 						// A browser call can hang past its own budget (seen live on 1337x.to).
 						// Left registered, that solve would capture every later request for
@@ -418,7 +451,7 @@ export class IndexerHttp {
 								if (inFlightBrowserSolves.get(solveKey) === solve) {
 									inFlightBrowserSolves.delete(solveKey);
 								}
-								settleSolve(false);
+								settleSolve('abandoned');
 							},
 							2 * browserTimeoutSeconds * 1000 + SHARED_SOLVE_GRACE_MS
 						);
@@ -468,7 +501,7 @@ export class IndexerHttp {
 										'Stored cookies from browser solve'
 									);
 								}
-								solved = true;
+								outcome = 'solved';
 
 								const responseHeaders = new Headers();
 								if (fetchResult.headers) {
@@ -499,6 +532,8 @@ export class IndexerHttp {
 								);
 							}
 
+							if (!options.signal?.aborted) outcome = 'failed';
+
 							if (options.signal?.aborted) {
 								// The caller's abort (early-exit sibling or search
 								// timeout) closed the browser mid-solve. Classify as a
@@ -527,7 +562,7 @@ export class IndexerHttp {
 							if (inFlightBrowserSolves.get(solveKey) === solve) {
 								inFlightBrowserSolves.delete(solveKey);
 							}
-							settleSolve(solved);
+							settleSolve(outcome);
 						}
 					}
 				}

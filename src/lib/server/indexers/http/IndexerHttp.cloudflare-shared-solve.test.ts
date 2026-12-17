@@ -119,22 +119,57 @@ describe('IndexerHttp shared Cloudflare solve', () => {
 		expect(replays).toHaveLength(2);
 	});
 
-	it('lets a waiter solve on its own when the shared solve fails', async () => {
+	it('fails the waiters with a failed solve instead of launching a browser each', async () => {
 		mockSiteFetch();
 		const releaseFirst = deferredSolve();
-		solverFetch.mockImplementationOnce(async (request: { url: string }) =>
+		solverFetch.mockImplementation(async (request: { url: string }) =>
 			solveResult(request.url, true)
 		);
 		const client = createClient('shared-fail');
 
-		const first = client.get('https://cf.example/search/?q=first');
-		const second = client.get('https://cf.example/search/?q=second');
+		const requests = [1, 2, 3].map((i) => client.get(`https://cf.example/search/?q=v${i}`));
 		await settle();
 		releaseFirst(false);
 
-		await expect(first).rejects.toThrow();
-		await expect(second).resolves.toMatchObject({ body: '<html>solved by browser</html>' });
+		const results = await Promise.allSettled(requests);
+		expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected']);
+		expect(String((results[1] as PromiseRejectedResult).reason)).toContain(
+			'The browser solve for this host just failed'
+		);
+		expect(solverFetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('hands an abandoned solve to one waiter, and the rest wait for it', async () => {
+		const siteFetch = mockSiteFetch();
+		const releaseFirst = deferredSolve();
+		const releaseTakeover = deferredSolve();
+		const client = createClient('shared-abandoned');
+
+		// The first request's own caller gives up mid-solve (an early exit).
+		const controller = new AbortController();
+		const first = client.get('https://cf.example/search/?q=first', {
+			signal: controller.signal
+		});
+		await settle();
+		const waiters = [2, 3, 4].map((i) => client.get(`https://cf.example/search/?q=v${i}`));
+		await settle();
+		controller.abort();
+		releaseFirst(false);
+
+		await expect(first).rejects.toThrow('Aborted');
+		await settle();
+		// One waiter took the solve over; the other two wait for it.
 		expect(solverFetch).toHaveBeenCalledTimes(2);
+
+		releaseTakeover(true);
+		const responses = await Promise.all(waiters);
+		expect(responses.map((r) => r.body).sort()).toEqual([
+			'<html>plain http results</html>',
+			'<html>plain http results</html>',
+			'<html>solved by browser</html>'
+		]);
+		expect(solverFetch).toHaveBeenCalledTimes(2);
+		expect(siteFetch).toHaveBeenCalled();
 	});
 
 	it('stops waiting when the waiting request is aborted', async () => {
