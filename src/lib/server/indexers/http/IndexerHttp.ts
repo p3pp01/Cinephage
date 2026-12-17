@@ -15,7 +15,12 @@
 import { INDEXER_USER_AGENT } from './userAgent.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import { isCloudflareProtected, CloudflareProtectedError } from './CloudflareDetection';
-import { getSolvedUserAgent, hostOf, rememberSolvedUserAgent } from './browser-session.js';
+import {
+	getSolvedCookies,
+	getSolvedUserAgent,
+	hostOf,
+	rememberSolvedSession
+} from './browser-session.js';
 import {
 	browserSolveCooldownUntil,
 	recordBrowserSolveFailure,
@@ -440,8 +445,8 @@ export class IndexerHttp {
 								// clearance is minted for this path) and the UA it used.
 								// Without this the next request starts from the challenge
 								// again and pays for another browser launch.
-								rememberSolvedUserAgent(host, fetchResult.userAgent);
 								const solvedCookies = fetchResult.cookies ?? [];
+								rememberSolvedSession(host, fetchResult.userAgent, solvedCookies);
 								for (const cookie of solvedCookies) {
 									if (cookie?.name) this.setCookie(cookie.name, cookie.value ?? '');
 								}
@@ -562,9 +567,17 @@ export class IndexerHttp {
 		const solvedUserAgent = solvedHost ? getSolvedUserAgent(solvedHost) : undefined;
 		headers['User-Agent'] = solvedUserAgent ?? this.config.userAgent;
 
-		// Build cookie header from indexer cookies
+		// Build cookie header from indexer cookies. The jar is per indexer, not per
+		// host, so mirrors overwrite each other's clearance in it: the clearance
+		// earned with this host's solved User-Agent wins. It also outlives a
+		// restart, which the jar does not.
+		const cookieJar = new Map(this.getCookieJar());
+		if (solvedHost) {
+			for (const [name, value] of Object.entries(getSolvedCookies(solvedHost))) {
+				cookieJar.set(name, value);
+			}
+		}
 		const cookies: string[] = [];
-		const cookieJar = this.getCookieJar();
 		for (const [name, value] of cookieJar) {
 			cookies.push(`${name}=${value}`);
 		}

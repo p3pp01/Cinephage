@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { building } from '$app/env';
 import { createChildLogger, registerServerLogSinks } from '#lib/logging/index.js';
 import { getLibraryScheduler } from '#lib/server/library/library-scheduler.js';
@@ -13,6 +14,7 @@ import { getDataRepairService } from '#lib/server/services/DataRepairService.js'
 import { qualityFilter } from '#lib/server/quality/index.js';
 import { initializeDatabase } from '#lib/server/db/index.js';
 import { getCaptchaSolver } from '#lib/server/captcha/index.js';
+import { enableSolvedSessionPersistence } from '#lib/server/indexers/http/browser-session.js';
 import { ensureCamoufoxBrowserInBackground } from '#lib/server/captcha/browser/browserProvisioning.js';
 import { getServiceManager } from '#lib/server/services/service-manager.js';
 import { getNntpManager } from '#lib/server/streaming/usenet/NntpManager.js';
@@ -158,6 +160,12 @@ async function initializeServices(): Promise<void> {
 
 			const dataRepairService = getDataRepairService();
 			serviceManager.register(dataRepairService);
+
+			// Cloudflare clearances last far longer than a process: keep them, with
+			// the User-Agent that earned them, across restarts.
+			enableSolvedSessionPersistence(
+				join(process.env.DATA_DIR || 'data', 'cache', 'cloudflare-sessions.json')
+			);
 
 			const captchaSolver = getCaptchaSolver();
 			if (captchaSolver) {

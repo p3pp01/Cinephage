@@ -10,7 +10,7 @@
 
 import type { Cookie } from 'playwright-core';
 import { isCloudflareProtected } from './CloudflareDetection';
-import { rememberSolvedUserAgent } from './browser-session.js';
+import { rememberSolvedSession } from './browser-session.js';
 import { captchaSolverSettingsService, getCaptchaSolver } from '#lib/server/captcha/index.js';
 import { createChildLogger } from '#lib/logging/index.js';
 
@@ -185,7 +185,7 @@ export async function cloudflareFetch(
 					// Keep what the solve earned: a `cf_clearance` is bound to the
 					// client that passed the challenge, so the replay must present
 					// the same User-Agent (as IndexerHttp already does).
-					rememberSolvedUserAgent(host, browserResult.userAgent);
+					rememberSolvedSession(host, browserResult.userAgent, browserResult.cookies ?? []);
 
 					return {
 						body: browserResult.body,

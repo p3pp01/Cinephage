@@ -11,7 +11,7 @@ import { SelectorEngine } from '../engine/SelectorEngine';
 import { CookieStore } from './CookieStore';
 import { decodeBuffer } from '../http/EncodingUtils';
 import { isCloudflareProtected, CloudflareProtectedError } from '../http/CloudflareDetection';
-import { getSolvedUserAgent, hostOf, rememberSolvedUserAgent } from '../http/browser-session.js';
+import { getSolvedUserAgent, hostOf, rememberSolvedSession } from '../http/browser-session.js';
 import { INDEXER_USER_AGENT } from '../http/userAgent.js';
 import { captchaSolverSettingsService, getCaptchaSolver } from '#lib/server/captcha/index.js';
 import { createChildLogger } from '#lib/logging/index.js';
@@ -775,7 +775,7 @@ export class AuthManager {
 						currentCookies = CookieStore.mergeCookies(currentCookies, browserCookies);
 						// Hold on to the UA the solve used, so later plain requests to
 						// this host look like the client that earned the clearance.
-						rememberSolvedUserAgent(host, browserResult.userAgent);
+						rememberSolvedSession(host, browserResult.userAgent, browserResult.cookies ?? []);
 						authLogger.info(
 							{
 								host,
