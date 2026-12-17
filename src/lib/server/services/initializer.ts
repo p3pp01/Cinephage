@@ -8,6 +8,7 @@ import { getDownloadMonitor } from '#lib/server/downloadClients/monitoring/index
 import { getImportService } from '#lib/server/downloadClients/import/ImportService.js';
 import { getMonitoringScheduler } from '#lib/server/monitoring/MonitoringScheduler.js';
 import { getUnifiedTaskById } from '#lib/server/tasks/UnifiedTaskRegistry.js';
+import { taskHistoryService } from '#lib/server/tasks/TaskHistoryService.js';
 import { publishTaskFailed } from '#lib/server/notifications/core/app-events.js';
 import { getExternalIdService } from '#lib/server/services/ExternalIdService.js';
 import { getDataRepairService } from '#lib/server/services/DataRepairService.js';
@@ -72,6 +73,10 @@ async function initializeServices(): Promise<void> {
 				);
 			}
 			logger.info('Initializing background services...');
+
+			// Task runs a crash or restart interrupted would otherwise stay
+			// "running" in task history forever.
+			await taskHistoryService.cleanupStaleRunning();
 
 			const ffprobeAvailable = await isFFprobeAvailable();
 			if (ffprobeAvailable) {
