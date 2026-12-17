@@ -101,6 +101,12 @@ function extractTrailingEpisodeToken(fileStem: string): number | undefined {
 	return undefined;
 }
 
+/** The episode number a "NNN - Title" (or "NNN-NNN - Title") file name starts with. */
+function extractLeadingEpisodeToken(fileStem: string): number | undefined {
+	const match = fileStem.match(/^0*([1-9]\d{0,3})(?:\s*-\s*\d{1,4})*\s+-\s+\S/);
+	return match ? parseInt(match[1], 10) : undefined;
+}
+
 export function resolveTvEpisodeIdentifier(
 	options: ResolveTvEpisodeIdentifierOptions
 ): ResolvedTvEpisodeIdentifier | null {
@@ -169,7 +175,10 @@ export function resolveTvEpisodeIdentifier(
 		};
 	}
 
-	const trailingEpisode = extractTrailingEpisodeToken(fileStem);
+	// "135 - Rapina in banca", "136-137-138-139 - La nuova studentessa": packs
+	// that number files without the show's name put the number first.
+	const trailingEpisode =
+		extractTrailingEpisodeToken(fileStem) ?? extractLeadingEpisodeToken(fileStem);
 	if (trailingEpisode === undefined) {
 		return null;
 	}
@@ -259,44 +268,92 @@ function matchAbsoluteByCumulativeOrder<T extends EpisodeRecordLike>(
 	fileTitles: readonly string[] | undefined
 ): T[] {
 	if (!fileTitles || fileTitles.length === 0) return [];
+	if (fileTitles.every((title) => normalizeForEpisodeTitle(title).length === 0)) return [];
 
-	const normalizedTitles = fileTitles
-		.map((title) => normalizeForEpisodeTitle(title))
-		.filter((title) => title.length > 0);
-	if (normalizedTitles.length === 0) return [];
+	const ordered = episodes
+		.filter((episode) => episode.seasonNumber > 0)
+		.sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
 
-	const bySeason = new Map<number, T[]>();
-	for (const episode of episodes) {
-		if (episode.seasonNumber <= 0) continue;
-		const bucket = bySeason.get(episode.seasonNumber);
-		if (bucket) bucket.push(episode);
-		else bySeason.set(episode.seasonNumber, [episode]);
-	}
+	const atPosition = ordered[absoluteEpisode - 1];
+	if (atPosition && fileNamesEpisode(fileTitles, atPosition.title)) return [atPosition];
 
-	let remaining = absoluteEpisode;
-	for (const seasonNumber of [...bySeason.keys()].sort((a, b) => a - b)) {
-		const seasonEpisodes = [...bySeason.get(seasonNumber)!].sort(
-			(a, b) => a.episodeNumber - b.episodeNumber
-		);
-		if (remaining > seasonEpisodes.length) {
-			remaining -= seasonEpisodes.length;
-			continue;
+	// Broadcasters renumber long runs: Italy split Detective Conan's hour-long
+	// episodes into parts, so its "135 - Rapina in banca" is the library's
+	// episode 128. The number then only lands near the episode, and the title
+	// decides: the closest episode the file names, if exactly one is closest.
+	const window = Math.max(
+		NEARBY_TITLE_MIN_WINDOW,
+		Math.round(absoluteEpisode * NEARBY_TITLE_WINDOW_RATIO)
+	);
+	let best: { episode: T; distance: number } | undefined;
+	let tied = false;
+	ordered.forEach((episode, index) => {
+		const distance = Math.abs(index + 1 - absoluteEpisode);
+		if (distance > window || !fileNamesEpisode(fileTitles, episode.title)) return;
+		if (!best || distance < best.distance) {
+			best = { episode, distance };
+			tied = false;
+		} else if (distance === best.distance) {
+			tied = true;
 		}
+	});
+	return best && !tied ? [best.episode] : [];
+}
 
-		const candidate = seasonEpisodes[remaining - 1];
-		if (!candidate) return [];
+/** How far, in episodes, a renumbered file may sit from its library position. */
+const NEARBY_TITLE_MIN_WINDOW = 20;
+const NEARBY_TITLE_WINDOW_RATIO = 0.15;
 
-		// Short titles ("Dog") occur in ordinary file names by accident; six
-		// characters is enough to be evidence without excluding real one-word
-		// episode titles ("Grilled", "Reunion").
-		const episodeTitle = normalizeForEpisodeTitle(candidate.title ?? '');
-		if (episodeTitle.length < 6) return [];
+/**
+ * Whether a file's title candidates name this episode. Short titles ("Dog")
+ * occur in ordinary file names by accident; six characters is enough to be
+ * evidence without excluding real one-word titles ("Grilled", "Reunion").
+ *
+ * Multi-part episodes are matched part-aware. The library writes "Minaccia
+ * allo stadio (1)" or "La nuova studentessa (1-4)"; files write "- 1a Parte",
+ * "Part 2", or put the whole range in one file. The part must agree.
+ */
+function fileNamesEpisode(fileTitles: readonly string[], episodeTitle?: string | null): boolean {
+	if (!episodeTitle) return false;
 
-		const confirmed = normalizedTitles.some((title) => title.includes(episodeTitle));
-		return confirmed ? [candidate] : [];
+	const parts = episodeTitle.match(EPISODE_PART_SUFFIX);
+	if (!parts) {
+		const normalized = normalizeForEpisodeTitle(episodeTitle);
+		return (
+			normalized.length >= 6 &&
+			fileTitles.some((title) => normalizeForEpisodeTitle(title).includes(normalized))
+		);
 	}
 
-	return [];
+	const base = normalizeForEpisodeTitle(episodeTitle.slice(0, parts.index));
+	if (base.length < 6) return false;
+	const first = Number(parts[1]);
+	const last = parts[2] !== undefined ? Number(parts[2]) : first;
+
+	return fileTitles.some((title) => {
+		if (!normalizeForEpisodeTitle(title).includes(base)) return false;
+		const part = filePartNumber(title);
+		// One file carrying every part ("136-137-138-139 - La nuova studentessa").
+		if (part === undefined) return last > first;
+		return part >= first && part <= last;
+	});
+}
+
+/** "Title (1)", "Title (1-4)" at the end of a library episode title. */
+const EPISODE_PART_SUFFIX = /\s*\((\d{1,2})(?:\s*-\s*(\d{1,2}))?\)\s*$/;
+/** "1a Parte", "2ª parte", "Parte 3", "Part 2", "(2)" in a file name. */
+const FILE_PART_MARKERS = [
+	/\b(\d{1,2})\s*[aª°]?\s*part[ei]?\b/i,
+	/\bpart[ei]?\s*(\d{1,2})\b/i,
+	/\((\d{1,2})\)/
+];
+
+function filePartNumber(title: string): number | undefined {
+	for (const marker of FILE_PART_MARKERS) {
+		const match = title.match(marker);
+		if (match) return Number(match[1]);
+	}
+	return undefined;
 }
 
 export function matchEpisodesByIdentifier<T extends EpisodeRecordLike>(
