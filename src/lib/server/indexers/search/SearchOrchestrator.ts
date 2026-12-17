@@ -2136,12 +2136,16 @@ export class SearchOrchestrator {
 					)
 				: [];
 			// Some trackers number a long run as one season, by absolute episode: Il
-			// Corsaro Blu's "Detective Conan S01e131 144" holds S06E01 (absolute 135).
-			// Past season 1 the absolute number exceeds season 1's episode count, so a
-			// season-1 release carrying it can only mean the absolute numbering.
+			// Corsaro Blu's "Detective Conan S01e131 144". Past season 1 the absolute
+			// number exceeds season 1's episode count, so a season-1 release carrying
+			// it can only mean an absolute numbering - but not necessarily the
+			// library's. Italy split Conan's long episodes into parts, so that pack's
+			// "135" is the library's 128 and the pack does not hold S06E01 at all.
+			// A number alone is therefore a lead, not evidence: shown to a person
+			// searching interactively, never grabbed by an automatic search.
 			const knownAbsoluteEpisode = isTvSearch(criteria) ? criteria.absoluteEpisode : undefined;
 			const absoluteInSeasonOneMatches =
-				knownAbsoluteEpisode !== undefined && targetSeason > 1
+				isInteractiveSearch && knownAbsoluteEpisode !== undefined && targetSeason > 1
 					? parsedReleases.filter(({ release, episodeInfo }) => {
 							if (episodeInfo.season !== 1) return false;
 							if (episodeInfo.episodes?.includes(knownAbsoluteEpisode)) return true;
