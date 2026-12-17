@@ -155,4 +155,29 @@ describe('IndexerHttp shared Cloudflare solve', () => {
 		await expect(first).resolves.toMatchObject({ status: 200 });
 		expect(solverFetch).toHaveBeenCalledTimes(1);
 	});
+
+	it('stops sharing a solve that never settles, so later requests solve on their own', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+		try {
+			mockSiteFetch();
+			deferredSolve(); // never released: the browser call hangs
+			solverFetch.mockImplementationOnce(async (request: { url: string }) =>
+				solveResult(request.url, true)
+			);
+			const client = createClient('shared-stuck');
+
+			void client.get('https://cf.example/search/?q=stuck').catch(() => {});
+			await vi.advanceTimersByTimeAsync(20);
+			expect(solverFetch).toHaveBeenCalledTimes(1);
+
+			// Past the stuck solve's worst case (two 60s browser budgets plus grace).
+			await vi.advanceTimersByTimeAsync(151_000);
+
+			const later = client.get('https://cf.example/search/?q=later');
+			await expect(later).resolves.toMatchObject({ body: '<html>solved by browser</html>' });
+			expect(solverFetch).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });

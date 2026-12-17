@@ -109,6 +109,12 @@ const cookieJars = new Map<string, Map<string, string>>();
  */
 const inFlightBrowserSolves = new Map<string, Promise<boolean>>();
 
+/**
+ * Slack past a solve's own worst case (queueing for a browser slot, then its
+ * timeout budget) before a solve that never settled stops being shared.
+ */
+const SHARED_SOLVE_GRACE_MS = 30_000;
+
 /** Wait for another request's browser solve, giving up when our own request is aborted. */
 function waitForSharedSolve(solve: Promise<boolean>, signal?: AbortSignal): Promise<boolean> {
 	if (!signal) return solve;
@@ -385,6 +391,22 @@ export class IndexerHttp {
 						inFlightBrowserSolves.set(solveKey, solve);
 						let solved = false;
 
+						// A browser call can hang past its own budget (seen live on 1337x.to).
+						// Left registered, that solve would capture every later request for
+						// the host until restart; after its worst case it stops being shared
+						// and its waiters fall back to solving on their own.
+						const browserTimeoutSeconds = Math.max(options.timeout / 1000, 60);
+						const releaseStuckSolve = setTimeout(
+							() => {
+								if (inFlightBrowserSolves.get(solveKey) === solve) {
+									inFlightBrowserSolves.delete(solveKey);
+								}
+								settleSolve(false);
+							},
+							2 * browserTimeoutSeconds * 1000 + SHARED_SOLVE_GRACE_MS
+						);
+						releaseStuckSolve.unref?.();
+
 						try {
 							// Fetch directly through the browser - this bypasses JA3/TLS fingerprinting
 							// that prevents Node.js fetch from working even with valid cookies
@@ -392,7 +414,7 @@ export class IndexerHttp {
 								url,
 								method: options.method,
 								body: options.body?.toString(),
-								timeout: Math.max(options.timeout / 1000, 60),
+								timeout: browserTimeoutSeconds,
 								signal: options.signal,
 								// Inject stored session cookies so the browser request is
 								// authenticated (e.g. tracker auth cookies from AuthManager).
@@ -484,6 +506,7 @@ export class IndexerHttp {
 							);
 						} finally {
 							// Release waiters only now: on success the cookies and UA are stored.
+							clearTimeout(releaseStuckSolve);
 							if (inFlightBrowserSolves.get(solveKey) === solve) {
 								inFlightBrowserSolves.delete(solveKey);
 							}
