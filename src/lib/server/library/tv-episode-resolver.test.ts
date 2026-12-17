@@ -4,6 +4,8 @@ import {
 	extractSeasonFromPath,
 	matchEpisodesByIdentifier,
 	matchEpisodesByIdentifiers,
+	matchEpisodesForIdentifiers,
+	resolveEpisodeIdentifierWithFallback,
 	resolveTvEpisodeIdentifier,
 	resolveTvEpisodeIdentifiers
 } from './tv-episode-resolver';
@@ -335,5 +337,84 @@ describe('tv-episode-resolver', () => {
 				'[Grp] Show Reunion 1080p'
 			])
 		).toEqual([expect.objectContaining({ seasonNumber: 2, episodeNumber: 1 })]);
+	});
+
+	describe('renumbered packs (Il Corsaro Blu, Detective Conan 131-144)', () => {
+		// The library's Detective Conan (TMDB episode group): seasons of 28, 26,
+		// 28, 24 and 28 episodes. The real titles around the pack, plus a second
+		// "Rapina in banca" in season 3, as in the library.
+		const realTitles: Record<string, string> = {
+			'3x25': 'Rapina in banca',
+			'5x18': "L'assassino misterioso (1)",
+			'5x19': "L'assassino misterioso (2)",
+			'5x22': 'Rapina in banca',
+			'5x23': 'La nuova studentessa (1-4)',
+			'5x24': 'Minaccia allo stadio (1)',
+			'5x25': 'Minaccia allo stadio (2)',
+			'5x26': 'Il caso degli appassionati di magia (1)',
+			'5x27': 'Il caso degli appassionati di magia (2)',
+			'5x28': 'Il caso degli appassionati di magia (3)',
+			'6x1': "Il caso dell'arma del delitto mancante"
+		};
+		const conan = [28, 26, 28, 24, 28, 28].flatMap((count, index) =>
+			Array.from({ length: count }, (_, ep) => {
+				const seasonNumber = index + 1;
+				const episodeNumber = ep + 1;
+				return {
+					id: `s${seasonNumber}e${episodeNumber}`,
+					seasonNumber,
+					episodeNumber,
+					absoluteEpisodeNumber: null,
+					title:
+						realTitles[`${seasonNumber}x${episodeNumber}`] ??
+						`Caso numero ${seasonNumber}-${episodeNumber}`
+				};
+			})
+		);
+		const queue = { title: 'Detective Conan S01e131 144', seasonNumber: 6 };
+
+		function importAs(fileName: string) {
+			const path = `/downloads/Detective Conan 131-144/${fileName}`;
+			const resolved = resolveEpisodeIdentifierWithFallback(path, queue, 'anime');
+			const stem = getMediaParseStem(path);
+			const matched = resolved
+				? matchEpisodesForIdentifiers(conan, queue, resolved.identifiers, {
+						fileTitles: [stem, 'Detective Conan 131-144']
+					})
+				: null;
+			return matched?.episodes.map((episode) => episode.id) ?? [];
+		}
+
+		it('reads the number a file name starts with', () => {
+			expect(
+				resolveEpisodeIdentifierWithFallback(
+					'/downloads/Detective Conan 131-144/135 - Rapina in banca.mkv',
+					queue,
+					'anime'
+				)?.identifiers
+			).toEqual([{ numbering: 'absolute', absoluteEpisode: 135 }]);
+		});
+
+		it('files each episode by its title near the Italian number', () => {
+			expect(importAs("131 - L' assassino misterioso - 1a Parte.mkv")).toEqual(['s5e18']);
+			expect(importAs("132 - L' assassino misterioso - 2a Parte.mkv")).toEqual(['s5e19']);
+			// Library position 128; the season-3 namesake is too far away.
+			expect(importAs('135 - Rapina in banca.mkv')).toEqual(['s5e22']);
+			expect(importAs('136-137-138-139 - La nuova studentessa.mkv')).toEqual(['s5e23']);
+			expect(importAs('141 - Minaccia allo stadio - 2a Parte.mkv')).toEqual(['s5e25']);
+			expect(importAs('144 - Il caso degli appassionati di magia - 3a Parte.mkv')).toEqual([
+				's5e28'
+			]);
+		});
+
+		it('never files a renumbered episode at its number when the title disagrees', () => {
+			// Position 135 is S06E01, "Il caso dell'arma del delitto mancante".
+			expect(importAs('135 - Rapina in banca.mkv')).not.toContain('s6e1');
+			expect(importAs('135 - Un caso che la libreria non conosce.mkv')).toEqual([]);
+		});
+
+		it('still files a part named as the library writes it', () => {
+			expect(importAs('Detective Conan - 129 - Minaccia allo stadio (1).mkv')).toEqual(['s5e24']);
+		});
 	});
 });
