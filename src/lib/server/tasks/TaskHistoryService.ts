@@ -243,8 +243,14 @@ class TaskHistoryService {
 	/**
 	 * Clean up stale "running" entries on startup.
 	 * This handles cases where the server crashed while a task was running.
+	 *
+	 * Only rows started before `startedBefore` (default: when this process
+	 * booted) are touched: those can only belong to a previous process, so a
+	 * task this process already launched is never failed by mistake, however
+	 * late in startup this runs. In-memory state is left alone for the same
+	 * reason - it only ever holds this process's tasks.
 	 */
-	async cleanupStaleRunning(): Promise<void> {
+	async cleanupStaleRunning(startedBefore: Date = processStartedAt()): Promise<void> {
 		const staleEntries = await db
 			.update(taskHistory)
 			.set({
@@ -252,7 +258,12 @@ class TaskHistoryService {
 				errors: ['Server restarted while task was running'],
 				completedAt: new Date().toISOString()
 			})
-			.where(eq(taskHistory.status, 'running'))
+			.where(
+				and(
+					eq(taskHistory.status, 'running'),
+					lt(taskHistory.startedAt, startedBefore.toISOString())
+				)
+			)
 			.returning({ id: taskHistory.id, taskId: taskHistory.taskId });
 
 		if (staleEntries.length > 0) {
@@ -264,10 +275,6 @@ class TaskHistoryService {
 				'[TaskHistoryService] Cleaned up stale running tasks'
 			);
 		}
-
-		// Clear in-memory state
-		this.runningTasks.clear();
-		this.abortControllers.clear();
 	}
 
 	/**
@@ -411,6 +418,11 @@ class TaskHistoryService {
 }
 
 // Singleton getter - preferred way to access the service
+/** When this process booted; anything "running" from before it is stale. */
+function processStartedAt(): Date {
+	return new Date(Date.now() - process.uptime() * 1000);
+}
+
 export function getTaskHistoryService(): TaskHistoryService {
 	return TaskHistoryService.getInstance();
 }
