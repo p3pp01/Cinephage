@@ -548,6 +548,8 @@ export class UnifiedIndexer implements IIndexer {
 			headers: Record<string, string>;
 			body?: string | URLSearchParams;
 			searchPath: unknown;
+			keywords?: string;
+			idSearch?: boolean;
 		},
 		signal?: AbortSignal
 	): Promise<ReleaseResult[]> {
@@ -623,7 +625,7 @@ export class UnifiedIndexer implements IIndexer {
 				throw new Error(retryApiError);
 			}
 
-			return this.parseResponse(retryResponse.body, request.searchPath);
+			return this.parseResponse(retryResponse.body, request);
 		}
 
 		// Refresh cookie expiration after successful request to keep session alive
@@ -642,7 +644,7 @@ export class UnifiedIndexer implements IIndexer {
 			}
 		}
 
-		return this.parseResponse(response.body, request.searchPath);
+		return this.parseResponse(response.body, request);
 	}
 
 	/**
@@ -657,7 +659,10 @@ export class UnifiedIndexer implements IIndexer {
 	/**
 	 * Parse a response into release results
 	 */
-	private parseResponse(content: string, searchPath: unknown): ReleaseResult[] {
+	private parseResponse(
+		content: string,
+		request: { searchPath: unknown; keywords?: string; idSearch?: boolean }
+	): ReleaseResult[] {
 		this.log.debug(
 			{
 				indexer: this.name,
@@ -669,12 +674,14 @@ export class UnifiedIndexer implements IIndexer {
 
 		const parseResult = this.responseParser.parse(
 			content,
-			searchPath as Parameters<typeof this.responseParser.parse>[1],
+			request.searchPath as Parameters<typeof this.responseParser.parse>[1],
 			{
 				indexerId: this.id,
 				indexerName: this.name,
 				baseUrl: this.requestBuilder.getBaseUrl(),
-				protocol: this.protocol
+				protocol: this.protocol,
+				keywords: request.keywords,
+				idSearch: request.idSearch
 			}
 		);
 

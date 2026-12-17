@@ -8,6 +8,7 @@ import type { Element } from 'domhandler';
 import type {
 	YamlDefinition as CardigannDefinition,
 	FieldDefinition,
+	FilterBlock,
 	SearchPathBlock
 } from '../schema/yamlDefinition';
 import { resolveCategoryId } from '../schema/yamlDefinition';
@@ -32,6 +33,62 @@ export interface ParseContext {
 	indexerName: string;
 	protocol: IndexerProtocol;
 	baseUrl: string;
+	/**
+	 * The request's `.Keywords` (after keywordsfilters). Carried per request
+	 * rather than read back from the shared TemplateEngine, which concurrent
+	 * search variants on the same indexer overwrite.
+	 */
+	keywords?: string;
+	/** True when the request searched by an ID the definition supports (IMDb, TMDb, TVDb...). */
+	idSearch?: boolean;
+}
+
+/** Words Cardigann leaves out of the andmatch keyword check. */
+const ANDMATCH_COMMON_WORDS = new Set(['and', 'the', 'an']);
+
+/**
+ * Cardigann's `andmatch` check (Jackett TorznabQuery.MatchQueryStringAND): every
+ * keyword longer than one character, other than "and"/"the"/"an", must appear
+ * in the title, case-insensitively. `limit` > 0 first cuts the keyword string
+ * to that many characters. No usable keywords means everything matches.
+ */
+export function matchesAllKeywords(title: string, keywords: string, limit?: number): boolean {
+	const query = limit && limit > 0 ? keywords.slice(0, limit) : keywords;
+	const parts = query
+		.split(/[^\p{L}\p{N}_]+/u)
+		.filter((part) => part.length > 1 && !ANDMATCH_COMMON_WORDS.has(part.toLowerCase()));
+	const haystack = title.toLowerCase();
+	return parts.every((part) => haystack.includes(part.toLowerCase()));
+}
+
+/**
+ * Split `rows.filters` into ordinary row filters and Cardigann's `andmatch`.
+ *
+ * In Cardigann (Jackett/Prowlarr) `andmatch` is not a text filter on the row:
+ * it drops releases whose title lacks the searched keywords, with an optional
+ * numeric character limit. Run as an ordinary filter it became the regex
+ * /undefined/ and dropped every row. An `andmatch` with non-numeric args keeps
+ * the old row-text regex behaviour.
+ */
+function splitRowFilters(filters: FilterBlock[] | undefined): {
+	rowFilters: FilterBlock[];
+	andmatch: { limit?: number } | null;
+} {
+	const rowFilters: FilterBlock[] = [];
+	let andmatch: { limit?: number } | null = null;
+	for (const filter of filters ?? []) {
+		const limit = filter.args === undefined ? undefined : Number(filter.args);
+		if (
+			filter.name === 'andmatch' &&
+			!Array.isArray(filter.args) &&
+			(limit === undefined || Number.isInteger(limit))
+		) {
+			andmatch = { limit };
+		} else {
+			rowFilters.push(filter);
+		}
+	}
+	return { rowFilters, andmatch };
 }
 
 export class ResponseParser {
@@ -106,6 +163,20 @@ export class ResponseParser {
 			);
 		}
 
+		const { andmatch } = splitRowFilters(this.definition.search.rows?.filters);
+		if (andmatch && context.keywords && !context.idSearch) {
+			const keywords = context.keywords;
+			const before = releases.length;
+			const kept = releases.filter((r) => matchesAllKeywords(r.title, keywords, andmatch.limit));
+			releases.splice(0, releases.length, ...kept);
+			if (kept.length !== before) {
+				logger.debug(
+					{ indexer: context.indexerName, keywords, before, after: kept.length },
+					'[ResponseParser] andmatch dropped releases missing search keywords'
+				);
+			}
+		}
+
 		// Log parse summary for debugging
 		if (releases.length === 0 || errors.length > 0) {
 			logger.debug(
@@ -173,9 +244,9 @@ export class ResponseParser {
 		const skipCount = search.rows.after ?? 0;
 		let filteredRows = rows.slice(skipCount);
 
-		// Apply row-level filters if specified (e.g., rowandmatch)
-		const rowFilters = search.rows?.filters;
-		if (rowFilters && rowFilters.length > 0) {
+		// Apply row-level filters if specified (andmatch runs on titles in parse())
+		const { rowFilters } = splitRowFilters(search.rows?.filters);
+		if (rowFilters.length > 0) {
 			filteredRows = filteredRows.filter((row) => {
 				if (typeof row === 'object' && row !== null) {
 					const rowStr = JSON.stringify(row);
@@ -385,9 +456,9 @@ export class ResponseParser {
 		const skipCount = search.rows.after ?? 0;
 		let filteredRows = rows.slice(skipCount);
 
-		// Apply row-level filters if specified (e.g., rowandmatch)
-		const rowFilters = search.rows?.filters;
-		if (rowFilters && rowFilters.length > 0) {
+		// Apply row-level filters if specified (andmatch runs on titles in parse())
+		const { rowFilters } = splitRowFilters(search.rows?.filters);
+		if (rowFilters.length > 0) {
 			filteredRows = filteredRows.filter((row) => {
 				// Get the HTML of the row and apply filters
 				const rowHtml = row.html() ?? '';

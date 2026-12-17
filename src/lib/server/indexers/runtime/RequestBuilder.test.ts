@@ -437,6 +437,41 @@ describe('RequestBuilder supported param filtering', () => {
 		expect(getParam(requests[0].url, 'imdbid')).toBe('1234567');
 		expect(getParam(requests[0].url, 'q')).toBe('Example Movie');
 	});
+
+	it('marks requests that search by a supported ID as idSearch', () => {
+		const builder = createMovieIdBuilder();
+		builder.setSupportedParams('movie', ['q', 'imdbid']);
+
+		const requests = builder.buildSearchRequests({
+			searchType: 'movie',
+			query: 'Example Movie',
+			imdbId: 'tt1234567'
+		});
+		expect(requests[0].idSearch).toBe(true);
+	});
+
+	it('does not mark idSearch when the definition cannot search by that ID', () => {
+		const builder = createMovieIdBuilder();
+		builder.setSupportedParams('movie', ['q']);
+
+		const requests = builder.buildSearchRequests({
+			searchType: 'movie',
+			query: 'Example Movie',
+			imdbId: 'tt1234567'
+		});
+		expect(requests[0].idSearch).toBe(false);
+	});
+});
+
+describe('RequestBuilder request keywords', () => {
+	it('carries the keywordsfilters output as the request keywords', () => {
+		const builder = createRutrackerLikeTvBuilder();
+		const requests = builder.buildSearchRequests({ searchType: 'basic', query: 'Some Show' });
+
+		expect(requests).toHaveLength(1);
+		expect(requests[0].keywords).toBe('Some%Show');
+		expect(requests[0].idSearch).toBe(false);
+	});
 });
 
 describe('RequestBuilder newznab base path handling', () => {
