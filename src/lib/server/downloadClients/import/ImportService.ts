@@ -60,7 +60,6 @@ import { getDownloadClientManager } from '../DownloadClientManager';
 import { joinCategoryPath } from '../core/client-utils.js';
 import { ARCHIVE_ONLY_IMPORT_ERROR, containsArchives } from './archive-content.js';
 import { unlink, rm, writeFile } from 'fs/promises';
-import { unlinkSync } from 'node:fs';
 import { ReleaseParser } from '#lib/server/indexers/parser/ReleaseParser.js';
 import { mediaInfoService, MediaInfoService } from '#lib/server/library/media-info.js';
 import {
@@ -387,30 +386,41 @@ export class ImportService extends EventEmitter {
 			}, IMPORT_RETRY_DELAY_MS);
 		}
 
-		// Check for any completed items that weren't imported (from previous runs)
-		this.checkPendingImports();
-
-		// Reconcile the import-operations journal (migration 149): finish or
-		// flag interrupted imports so recovery is deterministic, never
-		// inferred from queue percentages.
-		this.reconcileImportOperations();
+		// Reconcile the import-operations journal (migration 149) first: finish
+		// or flag interrupted imports so recovery is deterministic, never
+		// inferred from queue percentages. Only then pick up completed items
+		// that weren't imported (from previous runs), so a new import never
+		// races the retirement of files an interrupted one left behind.
+		void this.reconcileImportOperations()
+			.catch((err) => {
+				logger.warn({ err }, '[ImportService] Import journal recovery failed');
+			})
+			.then(() => this.checkPendingImports())
+			.catch((err) => {
+				logger.warn({ err }, '[ImportService] Error checking pending imports');
+			});
 	}
 
 	/**
 	 * Deterministic recovery for interrupted imports:
 	 *  - 'registered' with pending old files: retirement never completed -
-	 *    retry each once; rows whose physical deletion fails stay (kept on
-	 *    purpose) and the operation is flagged recovery_required.
+	 *    retry each once through the same delete path a live import uses
+	 *    (recycle bin, .nfo sidecar, episode hasFile flags, series stats);
+	 *    rows whose physical deletion fails stay (kept on purpose) and the
+	 *    operation is flagged recovery_required.
 	 *  - 'staged' (file transferred, never registered): nothing to
 	 *    compensate deterministically - flagged for reports; the unregistered
 	 *    destination file is left for DiskScan to reconcile.
 	 */
-	private reconcileImportOperations(): void {
+	async reconcileImportOperations(): Promise<void> {
 		const unfinished = db
 			.select()
 			.from(importOperations)
 			.where(inArray(importOperations.status, ['staged', 'registered']))
 			.all();
+		if (unfinished.length === 0) return;
+
+		const { recycleEnabled } = await getFileManagementSettings();
 
 		for (const op of unfinished) {
 			try {
@@ -426,7 +436,8 @@ export class ImportService extends EventEmitter {
 								error: 'replacement file no longer exists; retirement skipped to avoid data loss',
 								updatedAt: new Date().toISOString()
 							})
-							.where(eq(importOperations.id, op.id));
+							.where(eq(importOperations.id, op.id))
+							.run();
 						logger.warn(
 							{ operationId: op.id, newFileId: op.newFileId },
 							'[ImportService] Import journal replacement missing - retirement skipped'
@@ -445,8 +456,8 @@ export class ImportService extends EventEmitter {
 								.limit(1)
 								.all()[0];
 							if (!row) continue; // already retired
-							const retired = this.retireEpisodeFileNow(fileId, row.seriesId);
-							if (!retired) stillPending.push(fileId);
+							const result = await this.deleteEpisodeFile(fileId, row.seriesId, recycleEnabled);
+							if (!result.success) stillPending.push(fileId);
 						} else {
 							const row = db
 								.select({ id: movieFiles.id, movieId: movieFiles.movieId })
@@ -455,8 +466,8 @@ export class ImportService extends EventEmitter {
 								.limit(1)
 								.all()[0];
 							if (!row) continue; // already retired
-							const retired = this.retireMovieFileNow(fileId, row.movieId);
-							if (!retired) stillPending.push(fileId);
+							const result = await this.deleteMovieFile(fileId, row.movieId, recycleEnabled);
+							if (!result.success) stillPending.push(fileId);
 						}
 					}
 
@@ -467,7 +478,8 @@ export class ImportService extends EventEmitter {
 							completedAt: new Date().toISOString(),
 							updatedAt: new Date().toISOString()
 						})
-						.where(eq(importOperations.id, op.id));
+						.where(eq(importOperations.id, op.id))
+						.run();
 
 					logger.info(
 						{
@@ -486,7 +498,8 @@ export class ImportService extends EventEmitter {
 						error: 'interrupted before deterministic recovery was possible',
 						updatedAt: new Date().toISOString()
 					})
-					.where(eq(importOperations.id, op.id));
+					.where(eq(importOperations.id, op.id))
+					.run();
 			} catch (err) {
 				logger.warn(
 					{ operationId: op.id, err },
@@ -517,78 +530,6 @@ export class ImportService extends EventEmitter {
 				.limit(1)
 				.all().length > 0
 		);
-	}
-
-	/** Synchronous best-effort episode-file retirement used by journal recovery. */
-	private retireEpisodeFileNow(fileId: string, seriesId: string): boolean {
-		const row = db.select().from(episodeFiles).where(eq(episodeFiles.id, fileId)).limit(1).all()[0];
-		if (!row) return true;
-
-		const show = db
-			.select({ path: series.path, rootFolderId: series.rootFolderId })
-			.from(series)
-			.where(eq(series.id, seriesId))
-			.limit(1)
-			.all()[0];
-		if (!show?.rootFolderId) return false;
-
-		const folder = db
-			.select({ path: rootFolders.path })
-			.from(rootFolders)
-			.where(eq(rootFolders.id, show.rootFolderId))
-			.limit(1)
-			.all()[0];
-		if (!folder) return false;
-
-		const fullPath = join(folder.path, show.path, row.relativePath);
-		try {
-			unlinkSync(fullPath);
-		} catch (err) {
-			if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-				logger.warn(
-					{ fileId, path: fullPath, err },
-					'[ImportService] Journal recovery could not delete old episode file - row kept'
-				);
-				return false;
-			}
-		}
-		db.delete(episodeFiles).where(eq(episodeFiles.id, fileId));
-		logger.info(
-			{ fileId, path: fullPath },
-			'[ImportService] Journal recovery retired old episode file'
-		);
-		return true;
-	}
-
-	/** Synchronous best-effort movie-file retirement used by journal recovery. */
-	private retireMovieFileNow(fileId: string, movieId: string): boolean {
-		const row = db.select().from(movieFiles).where(eq(movieFiles.id, fileId)).limit(1).all()[0];
-		if (!row) return true;
-		const movie = db.select().from(movies).where(eq(movies.id, movieId)).limit(1).all()[0];
-		if (!movie?.rootFolderId) return false;
-		const folder = db
-			.select({ path: rootFolders.path })
-			.from(rootFolders)
-			.where(eq(rootFolders.id, movie.rootFolderId))
-			.limit(1)
-			.all()[0];
-		if (!folder) return false;
-
-		const fullPath = join(folder.path, movie.path, row.relativePath);
-		try {
-			unlinkSync(fullPath);
-		} catch (err) {
-			if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-				logger.warn(
-					{ fileId, path: fullPath, err },
-					'[ImportService] Journal recovery could not delete old file - row kept'
-				);
-				return false;
-			}
-		}
-		db.delete(movieFiles).where(eq(movieFiles.id, fileId));
-		logger.info({ fileId, path: fullPath }, '[ImportService] Journal recovery retired old file');
-		return true;
 	}
 
 	/**
