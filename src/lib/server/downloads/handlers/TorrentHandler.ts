@@ -7,6 +7,7 @@ import { ReleaseParser } from '#lib/server/indexers/parser/ReleaseParser.js';
 import { getDownloadResolutionService } from '../DownloadResolutionService.js';
 import { parseEpisodePointerFromGuid, parseEpisodePointerFromTitle } from '../episode-pointer.js';
 import type { EpisodePointerFileSelection } from '../episode-pointer.js';
+import type { PackFile } from '../pack-contents.js';
 import { resolveEpisodePackSelection } from '../episode-pack-selection.js';
 import { resolveImportedScope } from '../imported-scope.js';
 import { resolveSeedLimits } from '../seed-limits.js';
@@ -201,6 +202,10 @@ export class TorrentHandler {
 			}
 		}
 
+		// The .torrent's file list, kept for the pack-contents check below; null
+		// when only a magnet resolved or the metainfo could not be read.
+		let torrentFileList: PackFile[] | null = null;
+
 		if (resolvedDownload.torrentFile) {
 			try {
 				const parsedTorrent = await parseTorrent(Buffer.from(resolvedDownload.torrentFile));
@@ -210,6 +215,10 @@ export class TorrentHandler {
 					Array.isArray(parsedTorrent.files) &&
 					parsedTorrent.files.length > 0
 				) {
+					torrentFileList = (
+						parsedTorrent.files as Array<{ path?: string; name?: string; length?: number }>
+					).map((file) => ({ path: String(file.path || file.name || ''), length: file.length }));
+
 					const { resolveBlockedExtensionsForQueueItem } =
 						await import('#lib/server/settings/blocked-extensions.js');
 					const { DANGEROUS_EXTENSIONS, EXECUTABLE_EXTENSIONS } =
@@ -301,6 +310,34 @@ export class TorrentHandler {
 					},
 					'Could not parse torrent for pre-grab extension check, continuing'
 				);
+			}
+		}
+
+		// An automatic grab takes a pack only when its files can hold what was
+		// searched for: a tracker that numbers episodes its own way can title a
+		// pack with numbers that point at other library episodes. Pointer grabs
+		// select their own files above.
+		if (
+			options.isAutomatic === true &&
+			mediaType === 'tv' &&
+			seriesId &&
+			episodeIds &&
+			episodeIds.length > 0 &&
+			!episodePointerTarget
+		) {
+			const { checkPackContentsForGrab } = await import('../pack-contents-gate.js');
+			const check = await checkPackContentsForGrab({
+				releaseTitle: release.title,
+				seriesId,
+				targetEpisodeIds: episodeIds,
+				files: torrentFileList
+			});
+			if (!check.allowed) {
+				logger.info(
+					{ title: release.title, seriesId, episodeIds, reason: check.reason },
+					'[TorrentHandler] Refusing a pack whose files do not hold the wanted episodes'
+				);
+				return { success: false, error: check.reason };
 			}
 		}
 

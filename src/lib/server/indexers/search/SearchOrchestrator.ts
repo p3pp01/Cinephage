@@ -2141,11 +2141,12 @@ export class SearchOrchestrator {
 			// it can only mean an absolute numbering - but not necessarily the
 			// library's. Italy split Conan's long episodes into parts, so that pack's
 			// "135" is the library's 128 and the pack does not hold S06E01 at all.
-			// A number alone is therefore a lead, not evidence: shown to a person
-			// searching interactively, never grabbed by an automatic search.
+			// A number alone is therefore a lead, not evidence: an automatic grab
+			// takes such a release only when its .torrent's file names confirm the
+			// wanted episode (downloads/pack-contents-gate.ts).
 			const knownAbsoluteEpisode = isTvSearch(criteria) ? criteria.absoluteEpisode : undefined;
 			const absoluteInSeasonOneMatches =
-				isInteractiveSearch && knownAbsoluteEpisode !== undefined && targetSeason > 1
+				knownAbsoluteEpisode !== undefined && targetSeason > 1
 					? parsedReleases.filter(({ release, episodeInfo }) => {
 							if (episodeInfo.season !== 1) return false;
 							if (episodeInfo.episodes?.includes(knownAbsoluteEpisode)) return true;
