@@ -19,6 +19,12 @@ import type {
 import { getCamoufoxManager, type ManagedBrowser } from './CamoufoxManager';
 import { detectChallengeFromPage } from '../detection/ChallengeDetector';
 import { attemptChallengeCheckboxClick } from './CloudflareClickSolver';
+import {
+	challengeHostOf,
+	challengeNeedsAddon,
+	forgetChallengeNeedsAddon,
+	rememberChallengeNeedsAddon
+} from './challenge-memory';
 
 /**
  * Challenge title patterns that indicate an ongoing challenge.
@@ -293,15 +299,27 @@ interface ChallengeAttemptOutcome {
  * funds only one attempt returns exactly that one, which is the single-shot
  * behaviour this replaces.
  *
+ * A host known to need the addon (`addonFirst`, see challenge-memory) starts
+ * with it and keeps a passive draw as the fallback, should budget remain.
+ *
  * Pure on purpose: the budget arithmetic is the part that goes wrong, and it
  * is testable without a browser or a clock.
  */
 export function planNextAttempt(
 	remainingMs: number,
-	attemptsMade: number
+	attemptsMade: number,
+	addonFirst = false
 ): ChallengeAttempt | null {
 	const budget = remainingMs - ATTEMPT_RESERVE_MS;
 	const waitCapMs = Math.min(PASSIVE_PHASE_BUDGET_MS, Math.max(budget, MIN_ATTEMPT_BUDGET_MS));
+
+	if (addonFirst) {
+		if (attemptsMade === 0) return { shadowUnlockAddon: true };
+		if (attemptsMade === 1 && budget >= MIN_ATTEMPT_BUDGET_MS) {
+			return { shadowUnlockAddon: false, waitCapMs };
+		}
+		return null;
+	}
 
 	// The first attempt runs whatever is left: a caller that has already spent
 	// its budget deserves a launch, not a silent no-op.
@@ -330,14 +348,39 @@ export function planNextAttempt(
  * Every attempt is a fresh browser, so this is the only place that decides how
  * many draws a solve gets. A failure that is not a challenge verdict - a launch
  * error, an abort, no response - ends the loop: another browser would repeat it.
+ *
+ * It is also where the host's challenge memory is kept: an addon win after
+ * passive losses makes the host addon-first, and a passive win or a lost
+ * addon-first draw makes it passive-first again.
  */
 async function runPlannedAttempts<T extends ChallengeAttemptOutcome>(
-	opts: { clock: ChallengeClock; timeout: number; signal?: AbortSignal; unstarted: T },
+	opts: {
+		clock: ChallengeClock;
+		timeout: number;
+		signal?: AbortSignal;
+		unstarted: T;
+		/** Host of the challenged URL, for the challenge memory. */
+		host?: string;
+	},
 	attempt: (plan: ChallengeAttempt) => Promise<T>
 ): Promise<T> {
+	const host = opts.host;
+	const addonFirst = host !== undefined && challengeNeedsAddon(host);
+	if (addonFirst) {
+		logger.info(
+			{ host },
+			'[CamoufoxSolver] Host needed the checkbox click before; starting with it'
+		);
+	}
+
 	let result = opts.unstarted;
+	let passiveLost = false;
 	for (let attemptsMade = 0; ; attemptsMade += 1) {
-		const plan = planNextAttempt(opts.timeout - fetchElapsedMs(opts.clock), attemptsMade);
+		const plan = planNextAttempt(
+			opts.timeout - fetchElapsedMs(opts.clock),
+			attemptsMade,
+			addonFirst
+		);
 		if (!plan) break;
 
 		if (attemptsMade > 0) {
@@ -352,6 +395,17 @@ async function runPlannedAttempts<T extends ChallengeAttemptOutcome>(
 		}
 
 		result = await attempt(plan);
+
+		if (host !== undefined && !opts.signal?.aborted) {
+			if (result.success) {
+				if (!plan.shadowUnlockAddon) forgetChallengeNeedsAddon(host);
+				else if (addonFirst || passiveLost) rememberChallengeNeedsAddon(host);
+			} else if (isInteractiveFallbackCandidate(result.error)) {
+				if (!plan.shadowUnlockAddon) passiveLost = true;
+				else if (addonFirst) forgetChallengeNeedsAddon(host);
+			}
+		}
+
 		if (result.success || opts.signal?.aborted) break;
 		if (!isInteractiveFallbackCandidate(result.error)) break;
 	}
@@ -390,7 +444,8 @@ export async function solveChallenge(
 			clock,
 			timeout,
 			signal: request.signal,
-			unstarted: createErrorResult('No attempt fit the remaining budget', startTime)
+			unstarted: createErrorResult('No attempt fit the remaining budget', startTime),
+			host: challengeHostOf(request.url)
 		},
 		(plan) =>
 			runSolveAttempt(request, config, camoufoxManager, {
@@ -671,7 +726,8 @@ export async function browserFetch(
 			clock,
 			timeout,
 			signal: request.signal,
-			unstarted: createFetchFailure(request.url, 'No attempt fit the remaining budget', startTime)
+			unstarted: createFetchFailure(request.url, 'No attempt fit the remaining budget', startTime),
+			host: challengeHostOf(request.url)
 		},
 		(plan) =>
 			runBrowserFetchAttempt(request, config, camoufoxManager, {

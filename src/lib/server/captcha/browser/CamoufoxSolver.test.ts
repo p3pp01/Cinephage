@@ -45,6 +45,8 @@ vi.mock('#lib/logging/index.js', () => ({
 const { planNextAttempt, solveChallenge, testForChallenge, browserFetch } =
 	await import('./CamoufoxSolver');
 const { detectChallengeFromPage } = await import('../detection/ChallengeDetector');
+const { challengeNeedsAddon, clearChallengeMemory, rememberChallengeNeedsAddon } =
+	await import('./challenge-memory');
 
 /**
  * Create a mock Page
@@ -97,6 +99,7 @@ describe('CamoufoxSolver', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		clearChallengeMemory();
 
 		mockManagedBrowser = createMockManagedBrowser();
 		mockManager.createBrowserForDomain.mockResolvedValue(mockManagedBrowser);
@@ -140,6 +143,21 @@ describe('CamoufoxSolver', () => {
 			// with 17s left launches a browser and gets closed inside page.goto.
 			expect(planNextAttempt(20_000, 2)).toBeNull();
 			expect(planNextAttempt(24_000, 2)).toEqual({ shadowUnlockAddon: true });
+		});
+	});
+
+	describe('planNextAttempt for a host known to need the addon', () => {
+		it('starts with the addon on the whole budget, then keeps a passive draw', () => {
+			expect(planNextAttempt(60_000, 0, true)).toEqual({ shadowUnlockAddon: true });
+			expect(planNextAttempt(20_000, 1, true)).toEqual({
+				shadowUnlockAddon: false,
+				waitCapMs: 17_000
+			});
+		});
+
+		it('stops when the passive fallback no longer fits', () => {
+			expect(planNextAttempt(6_000, 1, true)).toBeNull();
+			expect(planNextAttempt(60_000, 2, true)).toBeNull();
 		});
 	});
 
@@ -768,6 +786,94 @@ describe('CamoufoxSolver', () => {
 			} finally {
 				vi.useRealTimers();
 			}
+		});
+
+		/**
+		 * A host whose challenge clears only with the addon: passive browsers keep
+		 * seeing it, an addon browser gets through.
+		 */
+		function hostClearedOnlyByAddon(clearedByAddon = true) {
+			let addonActive = false;
+			mockManager.createBrowserForDomain.mockImplementation(
+				async (_domain: string, options: { shadowUnlockAddon?: boolean }) => {
+					addonActive = options?.shadowUnlockAddon === true;
+					return mockManagedBrowser;
+				}
+			);
+			const cleared = () => addonActive && clearedByAddon;
+			(detectChallengeFromPage as ReturnType<typeof vi.fn>).mockImplementation(async () =>
+				cleared()
+					? { detected: false, type: 'unknown', confidence: 0 }
+					: { detected: true, type: 'cloudflare', confidence: 0.95 }
+			);
+			(mockManagedBrowser.page.title as ReturnType<typeof vi.fn>).mockImplementation(async () =>
+				cleared() ? 'Normal Page' : 'Just a moment...'
+			);
+			(mockManagedBrowser.page.goto as ReturnType<typeof vi.fn>).mockImplementation(async () =>
+				createMockResponse(cleared() ? 200 : 503)
+			);
+		}
+
+		async function drive<T>(promise: Promise<T>): Promise<T> {
+			for (let i = 0; i < 300; i++) {
+				await vi.advanceTimersByTimeAsync(500);
+			}
+			return promise;
+		}
+
+		function addonFlags(): boolean[] {
+			return mockManager.createBrowserForDomain.mock.calls.map(
+				(call) => (call[1] as { shadowUnlockAddon?: boolean }).shadowUnlockAddon === true
+			);
+		}
+
+		it('starts the next solve with the addon once only the addon cleared the host', async () => {
+			vi.useFakeTimers();
+			try {
+				hostClearedOnlyByAddon();
+				const config = { headless: true, timeoutSeconds: 90 };
+
+				const first = await drive(solveChallenge({ url: 'https://addon.example/' }, config));
+				expect(first.success).toBe(true);
+				expect(addonFlags()).toEqual([false, false, true]);
+				expect(challengeNeedsAddon('addon.example')).toBe(true);
+
+				mockManager.createBrowserForDomain.mockClear();
+				const second = await drive(
+					browserFetch({ url: 'https://www.addon.example/search/x/1/' }, config)
+				);
+				expect(second.success).toBe(true);
+				expect(addonFlags()).toEqual([true]);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('goes back to passive first when the addon-first draw loses', async () => {
+			vi.useFakeTimers();
+			try {
+				hostClearedOnlyByAddon(false);
+				rememberChallengeNeedsAddon('addon.example');
+
+				await drive(
+					solveChallenge({ url: 'https://addon.example/' }, { headless: true, timeoutSeconds: 60 })
+				);
+
+				expect(addonFlags()[0]).toBe(true);
+				expect(challengeNeedsAddon('addon.example')).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('keeps the memory when the addon-first draw fails for another reason', async () => {
+			rememberChallengeNeedsAddon('example.com');
+			// A launch error says nothing about the challenge.
+			mockManager.createBrowserForDomain.mockRejectedValueOnce(new Error('launch failed'));
+
+			await solveChallenge({ url: 'https://example.com' }, { headless: true, timeoutSeconds: 60 });
+
+			expect(challengeNeedsAddon('example.com')).toBe(true);
 		});
 
 		it('does not retry when the passive attempt succeeds', async () => {
