@@ -15,6 +15,7 @@ import { qualityFilter } from '#lib/server/quality/index.js';
 import { initializeDatabase } from '#lib/server/db/index.js';
 import { getCaptchaSolver } from '#lib/server/captcha/index.js';
 import { enableSolvedSessionPersistence } from '#lib/server/indexers/http/browser-session.js';
+import { enableChallengeMemoryPersistence } from '#lib/server/captcha/browser/challenge-memory.js';
 import { ensureCamoufoxBrowserInBackground } from '#lib/server/captcha/browser/browserProvisioning.js';
 import { getServiceManager } from '#lib/server/services/service-manager.js';
 import { getNntpManager } from '#lib/server/streaming/usenet/NntpManager.js';
@@ -165,6 +166,11 @@ async function initializeServices(): Promise<void> {
 			// the User-Agent that earned them, across restarts.
 			enableSolvedSessionPersistence(
 				join(process.env.DATA_DIR || 'data', 'cache', 'cloudflare-sessions.json')
+			);
+			// Hosts whose challenge only the checkbox click clears: their next
+			// solve starts with it instead of losing passive attempts first.
+			enableChallengeMemoryPersistence(
+				join(process.env.DATA_DIR || 'data', 'cache', 'cloudflare-challenge-memory.json')
 			);
 
 			const captchaSolver = getCaptchaSolver();
