@@ -1081,6 +1081,23 @@ describe('SearchOrchestrator.filterBySeasonEpisode', () => {
 		]);
 	});
 
+	it('leaves packs matched only by absolute number out of automatic searches', () => {
+		const releases = [createRelease({ title: 'Detective Conan S01e131 144' })];
+
+		const criteria = createTvCriteria({
+			searchSource: 'automatic',
+			season: 6,
+			episode: 1,
+			absoluteEpisode: 135
+		});
+
+		const filtered = privateApi(orchestrator).filterBySeasonEpisode(releases, criteria, {
+			featuresByIndexer: featuresFor(releases)
+		});
+
+		expect(filtered).toEqual([]);
+	});
+
 	it('does not read season-1 episodes as absolute numbers for a season-1 target', () => {
 		const releases = [createRelease({ title: 'Show S01E01-E12' })];
 
