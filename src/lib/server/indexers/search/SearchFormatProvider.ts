@@ -164,10 +164,10 @@ export function getEpisodeFormats(
 	}
 
 	for (const type of formatTypes) {
-		// For absolute format, use the episode number as the absolute episode number.
-		// This is exact for S01 and an approximation for later seasons, but is correct
-		// for most anime (single-season series or shows with continuous absolute numbering).
-		const absoluteEpisode = type === 'absolute' ? criteria.episode : undefined;
+		// For absolute format, prefer the episode's absolute number from the library.
+		// Without it the episode number stands in, which is exact only for season 1.
+		const absoluteEpisode =
+			type === 'absolute' ? (criteria.absoluteEpisode ?? criteria.episode) : undefined;
 		const value = generateEpisodeFormat(criteria.season, criteria.episode, type, absoluteEpisode);
 
 		if (value !== null) {

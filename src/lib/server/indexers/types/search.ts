@@ -114,6 +114,11 @@ export interface TvSearchCriteria extends BaseSearchCriteria {
 	season?: number;
 	/** Episode number */
 	episode?: number;
+	/**
+	 * Absolute episode number, for anime: Detective Conan S06E01 is episode 135.
+	 * Without it the episode number stands in, which holds only for season 1.
+	 */
+	absoluteEpisode?: number;
 	/** Release year */
 	year?: number;
 	/**

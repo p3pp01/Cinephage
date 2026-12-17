@@ -33,7 +33,8 @@ import {
 	getEffectiveEpisodeFormats,
 	getEpisodeFormats,
 	ANIME_EPISODE_FORMATS,
-	type EpisodeFormat
+	type EpisodeFormat,
+	type EpisodeFormatType
 } from './SearchFormatProvider';
 import { getPersistentStatusTracker, type PersistentStatusTracker } from '../status';
 import { isQuotaExceededMessage } from '../status/types';
@@ -1408,10 +1409,20 @@ export class SearchOrchestrator {
 				);
 				// Anime uses absolute episode numbering (01, 02...) in addition to standard
 				// S01E05. Merge absolute into the format list so both query variants are tried.
-				const effectiveFormats =
-					criteria.isAnime && hasEpisode
-						? [...new Set([...formatTypes, ...ANIME_EPISODE_FORMATS])]
-						: formatTypes;
+				// With a known absolute number it goes first: titles from the other variants
+				// ("Detective Conan 601" for S06E01) count as relevant and end the batches
+				// before the absolute one ("Detective Conan 135") is ever sent.
+				const effectiveFormats: EpisodeFormatType[] = !(criteria.isAnime && hasEpisode)
+					? formatTypes
+					: criteria.absoluteEpisode !== undefined
+						? [
+								...new Set<EpisodeFormatType>([
+									'absolute',
+									...ANIME_EPISODE_FORMATS,
+									...formatTypes
+								])
+							]
+						: [...new Set([...formatTypes, ...ANIME_EPISODE_FORMATS])];
 				episodeFormats = getEpisodeFormats(criteria, effectiveFormats);
 			}
 		}
@@ -2093,13 +2104,18 @@ export class SearchOrchestrator {
 			// Anime uses absolute episode numbering without an explicit season token.
 			// The parser sets `absoluteEpisode` (not `episodes`) for these releases:
 			// e.g. "Kegareboshi - 01" → { absoluteEpisode: 1, season: undefined }.
-			// Accept them when the absolute episode number matches the target episode.
+			// Accept them when the absolute episode number matches the target's: the
+			// library's absolute number when known (S06E01 of Detective Conan is 135),
+			// otherwise the episode number.
+			const targetAbsoluteEpisode = isTvSearch(criteria)
+				? (criteria.absoluteEpisode ?? targetEpisode)
+				: targetEpisode;
 			const animeAbsoluteMatches = isAnimeSearch
 				? parsedReleases.filter(
 						({ episodeInfo }) =>
 							!episodeInfo.isSeasonPack &&
 							episodeInfo.season === undefined &&
-							episodeInfo.absoluteEpisode === targetEpisode
+							episodeInfo.absoluteEpisode === targetAbsoluteEpisode
 					)
 				: [];
 			const allExactMatches = [...exactEpisodeMatches, ...animeAbsoluteMatches];
