@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface MiniSegment {
 		value: number;
@@ -38,6 +39,16 @@
 					: ''
 	);
 
+	const dotLabel = $derived(
+		statusDot === 'success'
+			? m.status_healthy()
+			: statusDot === 'warning'
+				? m.status_warning()
+				: statusDot === 'error'
+					? m.status_error()
+					: undefined
+	);
+
 	const totalSegments = $derived(
 		miniSegments ? miniSegments.reduce((sum, s) => sum + s.value, 0) : 0
 	);
@@ -57,7 +68,7 @@
 				>
 			</div>
 			{#if statusDot}
-				<span class={`inline-block h-2.5 w-2.5 rounded-full ${dotColor}`} aria-label={statusDot}
+				<span class={`inline-block h-2.5 w-2.5 rounded-full ${dotColor}`} aria-label={dotLabel}
 				></span>
 			{/if}
 		</div>

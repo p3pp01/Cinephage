@@ -11,6 +11,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { ChevronDown } from '@lucide/svelte';
 	import { resolvePath } from '#lib/utils/routing.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		title: string;
@@ -112,7 +113,9 @@
 									class="btn btn-square shrink-0 btn-ghost btn-xs"
 									onclick={() => toggle(i)}
 									aria-expanded={isExpanded}
-									aria-label={isExpanded ? 'Collapse title' : 'Show full title'}
+									aria-label={isExpanded
+										? m.storage_rankedList_collapseTitle()
+										: m.storage_rankedList_showFullTitle()}
 								>
 									<ChevronDown
 										class="h-3 w-3 text-base-content/40 transition-transform {isExpanded

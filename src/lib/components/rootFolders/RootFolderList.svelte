@@ -183,11 +183,11 @@
 									</div>
 									<div
 										class="flex flex-col items-center gap-1 rounded-lg"
-										title={folder.readOnly
-											? 'Free Space: N/A'
-											: folder.freeSpaceFormatted
-												? `Free Space: ${folder.freeSpaceFormatted}`
-												: 'Free Space: Unknown'}
+										title={m.rootFolders_freeSpaceTooltip({
+											space: folder.readOnly
+												? m.common_na()
+												: folder.freeSpaceFormatted || m.rootFolders_unknown()
+										})}
 									>
 										<span
 											class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium text-base-content/80"

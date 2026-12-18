@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { BreakdownBar } from '#lib/components/ui/index.js';
 	import { SettingsSection } from '#lib/components/ui/settings/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	type BreakdownItem = { label: string; count: number };
 
@@ -24,7 +25,7 @@
 
 	function totalLabel(items: BreakdownItem[]): string {
 		const total = items.reduce((sum, i) => sum + i.count, 0);
-		return `${total} item${total === 1 ? '' : 's'}`;
+		return total === 1 ? m.status_media_itemsOne() : m.status_media_itemsMany({ count: total });
 	}
 
 	function makeSegmentClicker(param: string): (s: { label: string; value: number }) => void {
@@ -37,14 +38,14 @@
 
 {#if resolutionBreakdown.length > 0 || codecBreakdown.length > 0}
 	<div class="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-		<SettingsSection title="Resolution" variant="card">
+		<SettingsSection title={m.search_labelResolution()} variant="card">
 			<BreakdownBar
 				segments={resolutionBreakdown.map((i) => ({ label: i.label, value: i.count }))}
 				totalLabel={totalLabel(resolutionBreakdown)}
 				onSegmentClick={makeSegmentClicker('resolution')}
 			/>
 		</SettingsSection>
-		<SettingsSection title="Video Codec" variant="card">
+		<SettingsSection title={m.search_labelCodec()} variant="card">
 			<BreakdownBar
 				segments={codecBreakdown.map((i) => ({ label: i.label, value: i.count }))}
 				totalLabel={totalLabel(codecBreakdown)}
@@ -58,14 +59,14 @@
 				onSegmentClick={makeSegmentClicker('hdrFormat')}
 			/>
 		</SettingsSection>
-		<SettingsSection title="Audio Codec" variant="card">
+		<SettingsSection title={m.search_labelAudioCodec()} variant="card">
 			<BreakdownBar
 				segments={audioCodecBreakdown.map((i) => ({ label: i.label, value: i.count }))}
 				totalLabel={totalLabel(audioCodecBreakdown)}
 				onSegmentClick={makeSegmentClicker('audioCodec')}
 			/>
 		</SettingsSection>
-		<SettingsSection title="Container" variant="card">
+		<SettingsSection title={m.library_mediaInfo_container()} variant="card">
 			<BreakdownBar
 				segments={containerBreakdown.map((i) => ({ label: i.label, value: i.count }))}
 				totalLabel={totalLabel(containerBreakdown)}

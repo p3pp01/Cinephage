@@ -69,8 +69,10 @@
 		mode === 'add' ? m.rootFolders_addTitle() : m.rootFolders_editTitle()
 	);
 	const defaultScopeLabel = $derived.by(() => {
-		const subtypeLabel = mediaSubType === 'anime' ? 'Anime' : 'Standard';
-		return `${subtypeLabel} ${ROOT_FOLDER_KIND_LABEL[mediaType]()}`;
+		const kind = ROOT_FOLDER_KIND_LABEL[mediaType]();
+		return mediaSubType === 'anime'
+			? m.rootFolders_scopeAnime({ kind })
+			: m.rootFolders_scopeStandard({ kind });
 	});
 
 	/** Only the subtypes the selected kind declares: music has no anime shelf. */
@@ -167,7 +169,7 @@
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
 				<div class="form-control">
 					<label class="label py-1" for="name">
-						<span class="label-text">Name</span>
+						<span class="label-text">{m.common_name()}</span>
 					</label>
 					<input
 						id="name"
@@ -191,7 +193,7 @@
 
 				<div class="form-control">
 					<label class="label py-1" for="mediaSubType">
-						<span class="label-text">Library Subtype</span>
+						<span class="label-text">{m.rootFolders_librarySubtypeLabel()}</span>
 					</label>
 					<select
 						id="mediaSubType"
@@ -199,7 +201,11 @@
 						bind:value={mediaSubType}
 					>
 						{#each subtypeOptions as subType (subType)}
-							<option value={subType}>{subType === 'anime' ? 'Anime' : 'Standard'}</option>
+							<option value={subType}
+								>{subType === 'anime'
+									? m.settings_general_badgeAnime()
+									: m.settings_general_standard()}</option
+							>
 						{/each}
 					</select>
 				</div>
@@ -311,26 +317,28 @@
 					class="tooltip btn tooltip-left shrink-0 btn-ghost btn-xs before:max-w-48 sm:tooltip-right sm:before:max-w-xs"
 					data-tip={m.rootFolders_monitorNewContentTooltip()}
 					onclick={(e) => e.stopPropagation()}
-					aria-label="More information about monitor new content"
+					aria-label={m.rootFolders_monitorNewContentInfo()}
 				>
 					<Info class="h-3.5 w-3.5 shrink-0 text-base-content/50" aria-hidden="true" />
 				</button>
 			</label>
 
-			<div class="divider my-1 text-xs text-base-content/40">Scan Filters</div>
+			<div class="divider my-1 text-xs text-base-content/40">
+				{m.rootFolders_scanFilters()}
+			</div>
 
 			<TagInput
 				bind:values={skipFolderPatterns}
-				label="Skip Folder Patterns"
-				placeholder="e.g. backdrops"
-				hint="Folder names to ignore during scan (case-insensitive). Common Jellyfin artifacts: backdrops, extrafanart, .actors"
+				label={m.rootFolders_skipFolderPatternsLabel()}
+				placeholder={m.rootFolders_skipFolderPatternsPlaceholder()}
+				hint={m.rootFolders_skipFolderPatternsHint()}
 			/>
 
 			<TagInput
 				bind:values={blockedVideoExtensions}
-				label="Blocked Video Extensions"
-				placeholder="e.g. .webm"
-				hint="Video file extensions to exclude from import scanning (e.g. .webm, .mp4)."
+				label={m.rootFolders_blockedExtensionsLabel()}
+				placeholder={m.rootFolders_blockedExtensionsPlaceholder()}
+				hint={m.rootFolders_blockedExtensionsHint()}
 				normalize={(v) => {
 					const t = v.trim().toLowerCase();
 					return t.startsWith('.') ? t : `.${t}`;
