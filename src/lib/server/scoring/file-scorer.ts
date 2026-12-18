@@ -114,7 +114,8 @@ export async function computeMovieFileScore(movieId: string): Promise<FileScoreR
 		sceneName: file.sceneName,
 		relativePath: file.relativePath,
 		quality: file.quality,
-		releaseGroup: file.releaseGroup
+		releaseGroup: file.releaseGroup,
+		mediaInfo: file.mediaInfo
 	};
 
 	const existingAttrs = buildExistingAttrs(fileRecord);
@@ -213,7 +214,8 @@ export async function computeEpisodeFileScore(episodeId: string): Promise<FileSc
 		sceneName: file.sceneName,
 		relativePath: file.relativePath,
 		quality: file.quality,
-		releaseGroup: file.releaseGroup
+		releaseGroup: file.releaseGroup,
+		mediaInfo: file.mediaInfo
 	};
 
 	const existingAttrs = buildExistingAttrs(fileRecord);
