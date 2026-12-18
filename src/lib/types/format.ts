@@ -16,6 +16,7 @@ import type {
 	AudioChannels,
 	HdrFormat
 } from '#lib/server/scoring/index.js';
+import * as m from '#lib/paraglide/messages.js';
 
 // Re-export server types for convenience
 export type {
@@ -34,36 +35,82 @@ export type {
  * Category labels for display in the UI
  */
 export const FORMAT_CATEGORY_LABELS: Record<FormatCategory, string> = {
-	resolution: 'Resolution & Source',
-	source: 'Source Only',
-	release_group_tier: 'Release Groups',
-	audio: 'Audio',
+	get resolution() {
+		return m.formats_category_resolution();
+	},
+	get source() {
+		return m.formats_category_source();
+	},
+	get release_group_tier() {
+		return m.formats_category_releaseGroupTier();
+	},
+	get audio() {
+		return m.library_scoreDetail_audio();
+	},
 	hdr: 'HDR',
-	streaming: 'Streaming Services',
-	micro: 'Micro Encoders',
-	low_quality: 'Low Quality',
-	banned: 'Banned',
-	enhancement: 'Enhancements',
-	codec: 'Codec',
-	other: 'Other'
+	get streaming() {
+		return m.formats_category_streaming();
+	},
+	get micro() {
+		return m.formats_category_micro();
+	},
+	get low_quality() {
+		return m.formats_category_lowQuality();
+	},
+	get banned() {
+		return m.formats_category_banned();
+	},
+	get enhancement() {
+		return m.formats_category_enhancement();
+	},
+	get codec() {
+		return m.library_scoreDetail_codec();
+	},
+	get other() {
+		return m.library_movies_other();
+	}
 };
 
 /**
  * Category descriptions for tooltips/help text
  */
 export const FORMAT_CATEGORY_DESCRIPTIONS: Record<FormatCategory, string> = {
-	resolution: 'Resolution and source quality combinations (e.g., 2160p Remux, 1080p WEB-DL)',
-	source: 'Source-only fallback formats when resolution cannot be detected',
-	release_group_tier: 'Quality tiers for known release groups',
-	audio: 'Audio codec formats (TrueHD, DTS-HD MA, Atmos, etc.)',
-	hdr: 'HDR formats (Dolby Vision, HDR10+, HDR10, HLG)',
-	streaming: 'Streaming service detection (Netflix, Amazon, Apple TV+, etc.)',
-	micro: 'Micro encoder groups (Tigole, QxR, YTS, etc.)',
-	low_quality: 'Groups with lower quality standards (penalized but not banned)',
-	banned: 'Hard-blocked releases (fake, deceptive, unusable sources)',
-	enhancement: 'Special editions and quality indicators (Repack, IMAX, etc.)',
-	codec: 'Video codec detection (x265, AV1, etc.)',
-	other: 'Miscellaneous formats'
+	get resolution() {
+		return m.formats_categoryDesc_resolution();
+	},
+	get source() {
+		return m.formats_categoryDesc_source();
+	},
+	get release_group_tier() {
+		return m.formats_categoryDesc_releaseGroupTier();
+	},
+	get audio() {
+		return m.formats_categoryDesc_audio();
+	},
+	get hdr() {
+		return m.formats_categoryDesc_hdr();
+	},
+	get streaming() {
+		return m.formats_categoryDesc_streaming();
+	},
+	get micro() {
+		return m.formats_categoryDesc_micro();
+	},
+	get low_quality() {
+		return m.formats_categoryDesc_lowQuality();
+	},
+	get banned() {
+		return m.formats_categoryDesc_banned();
+	},
+	get enhancement() {
+		return m.formats_categoryDesc_enhancement();
+	},
+	get codec() {
+		return m.formats_categoryDesc_codec();
+	},
+	get other() {
+		return m.formats_categoryDesc_other();
+	}
 };
 
 /**
@@ -106,39 +153,88 @@ export const FORMAT_CATEGORY_ICONS: Record<FormatCategory, string> = {
  * Condition type labels for the UI
  */
 export const CONDITION_TYPE_LABELS: Record<ConditionType, string> = {
-	resolution: 'Resolution',
-	source: 'Source',
-	release_title: 'Release Title (Regex)',
-	release_group: 'Release Group (Regex)',
-	codec: 'Video Codec',
-	audio_codec: 'Audio Codec',
-	audio_channels: 'Audio Channels',
+	get resolution() {
+		return m.search_labelResolution();
+	},
+	get source() {
+		return m.search_labelSource();
+	},
+	get release_title() {
+		return m.formats_conditionType_releaseTitle();
+	},
+	get release_group() {
+		return m.formats_conditionType_releaseGroup();
+	},
+	get codec() {
+		return m.search_labelCodec();
+	},
+	get audio_codec() {
+		return m.search_labelAudioCodec();
+	},
+	get audio_channels() {
+		return m.formats_conditionType_audioChannels();
+	},
 	audio_atmos: 'Atmos',
-	hdr: 'HDR Format',
-	streaming_service: 'Streaming Service',
-	flag: 'Special Flag',
-	indexer: 'Indexer Name',
-	language: 'Audio Language'
+	get hdr() {
+		return m.formats_conditionType_hdr();
+	},
+	get streaming_service() {
+		return m.library_scoreDetail_streamingServiceLabel();
+	},
+	get flag() {
+		return m.formats_conditionType_flag();
+	},
+	get indexer() {
+		return m.formats_conditionType_indexer();
+	},
+	get language() {
+		return m.formats_conditionType_language();
+	}
 };
 
 /**
  * Condition type descriptions for help text
  */
 export const CONDITION_TYPE_DESCRIPTIONS: Record<ConditionType, string> = {
-	resolution: 'Match against the detected resolution (2160p, 1080p, etc.)',
-	source: 'Match against the release source (Remux, BluRay, WEB-DL, etc.)',
-	release_title: 'Match a regex pattern against the full release title',
-	release_group: 'Match a regex pattern against the release group name',
-	codec: 'Match against the detected video codec (x265, AV1, etc.)',
-	audio_codec: 'Match against the detected audio codec (TrueHD, DTS-HD MA, DD+, etc.)',
-	audio_channels: 'Match against the detected audio channel layout (7.1, 5.1, etc.)',
-	audio_atmos: 'Match when Dolby Atmos is detected as an audio feature',
-	hdr: 'Match against the detected HDR format (Dolby Vision, HDR10+, etc.)',
-	streaming_service: 'Match against the detected streaming service (Netflix, Amazon, etc.)',
-	flag: 'Match against special release flags (Remux, Repack, Proper, 3D)',
-	indexer: 'Match against the indexer name that provided the release (YTS, etc.)',
-	language:
-		'Match against languages parsed from the release name, incl. the Multi and Original markers'
+	get resolution() {
+		return m.formats_conditionTypeDesc_resolution();
+	},
+	get source() {
+		return m.formats_conditionTypeDesc_source();
+	},
+	get release_title() {
+		return m.formats_conditionTypeDesc_releaseTitle();
+	},
+	get release_group() {
+		return m.formats_conditionTypeDesc_releaseGroup();
+	},
+	get codec() {
+		return m.formats_conditionTypeDesc_codec();
+	},
+	get audio_codec() {
+		return m.formats_conditionTypeDesc_audioCodec();
+	},
+	get audio_channels() {
+		return m.formats_conditionTypeDesc_audioChannels();
+	},
+	get audio_atmos() {
+		return m.formats_conditionTypeDesc_audioAtmos();
+	},
+	get hdr() {
+		return m.formats_conditionTypeDesc_hdr();
+	},
+	get streaming_service() {
+		return m.formats_conditionTypeDesc_streamingService();
+	},
+	get flag() {
+		return m.formats_conditionTypeDesc_flag();
+	},
+	get indexer() {
+		return m.formats_conditionTypeDesc_indexer();
+	},
+	get language() {
+		return m.formats_conditionTypeDesc_language();
+	}
 };
 
 /**
@@ -154,7 +250,9 @@ export const RESOLUTION_LABELS: Record<Resolution, string> = {
 	'1080p': 'Full HD (1080p)',
 	'720p': 'HD (720p)',
 	'480p': 'SD (480p)',
-	unknown: 'Unknown'
+	get unknown() {
+		return m.common_unknown();
+	}
 };
 
 /**
@@ -180,7 +278,9 @@ export const AVAILABLE_SOURCES: Source[] = [
  */
 export const SOURCE_LABELS: Record<Source, string> = {
 	remux: 'Remux',
-	bluray: 'BluRay Encode',
+	get bluray() {
+		return m.formats_source_bluray();
+	},
 	hdrip: 'HDRip',
 	webdl: 'WEB-DL',
 	webrip: 'WEBRip',
@@ -190,7 +290,9 @@ export const SOURCE_LABELS: Record<Source, string> = {
 	telesync: 'Telesync',
 	telecine: 'Telecine',
 	screener: 'Screener',
-	unknown: 'Unknown'
+	get unknown() {
+		return m.common_unknown();
+	}
 };
 
 /**
@@ -222,7 +324,9 @@ export const CODEC_LABELS: Record<Codec, string> = {
 	xvid: 'XviD',
 	divx: 'DivX',
 	mpeg2: 'MPEG-2',
-	unknown: 'Unknown'
+	get unknown() {
+		return m.common_unknown();
+	}
 };
 
 /**
@@ -264,7 +368,9 @@ export const AUDIO_CODEC_LABELS: Record<AudioCodec, string> = {
 	opus: 'Opus',
 	aac: 'AAC',
 	mp3: 'MP3',
-	unknown: 'Unknown'
+	get unknown() {
+		return m.common_unknown();
+	}
 };
 
 export const AVAILABLE_AUDIO_CHANNELS: AudioChannels[] = ['7.1', '5.1', '2.0', '1.0', 'unknown'];
@@ -274,7 +380,9 @@ export const AUDIO_CHANNEL_LABELS: Record<AudioChannels, string> = {
 	'5.1': '5.1 Surround',
 	'2.0': '2.0 Stereo',
 	'1.0': '1.0 Mono',
-	unknown: 'Unknown'
+	get unknown() {
+		return m.common_unknown();
+	}
 };
 
 /**
@@ -298,10 +406,14 @@ export const HDR_LABELS: Record<NonNullable<HdrFormat> | 'sdr', string> = {
 	'dolby-vision': 'Dolby Vision',
 	'hdr10+': 'HDR10+',
 	hdr10: 'HDR10',
-	hdr: 'HDR (Generic)',
+	get hdr() {
+		return m.formats_hdr_generic();
+	},
 	hlg: 'HLG',
 	pq: 'PQ',
-	sdr: 'SDR (No HDR)'
+	get sdr() {
+		return m.formats_hdr_sdr();
+	}
 };
 
 /**
@@ -373,20 +485,36 @@ export type ReleaseFlag = (typeof AVAILABLE_FLAGS)[number];
  * Flag labels for the UI
  */
 export const FLAG_LABELS: Record<ReleaseFlag, string> = {
-	isRemux: 'Is Remux',
-	isRepack: 'Is Repack',
-	isProper: 'Is Proper',
-	is3d: 'Is 3D'
+	get isRemux() {
+		return m.formats_flag_isRemux();
+	},
+	get isRepack() {
+		return m.formats_flag_isRepack();
+	},
+	get isProper() {
+		return m.formats_flag_isProper();
+	},
+	get is3d() {
+		return m.formats_flag_is3d();
+	}
 };
 
 /**
  * Flag descriptions for the UI
  */
 export const FLAG_DESCRIPTIONS: Record<ReleaseFlag, string> = {
-	isRemux: 'Release is a lossless extraction from disc (Remux)',
-	isRepack: 'Release is a replacement for a previous bad release',
-	isProper: 'Release fixes issues in a prior release',
-	is3d: 'Release is in 3D format'
+	get isRemux() {
+		return m.formats_flagDesc_isRemux();
+	},
+	get isRepack() {
+		return m.formats_flagDesc_isRepack();
+	},
+	get isProper() {
+		return m.formats_flagDesc_isProper();
+	},
+	get is3d() {
+		return m.formats_flagDesc_is3d();
+	}
 };
 
 /**
