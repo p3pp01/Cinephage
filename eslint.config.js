@@ -114,6 +114,21 @@ export default defineConfig(
 			'no-console': 'error'
 		}
 	},
+	...(typed
+		? [
+				{
+					// A promise nobody awaits or handles fails silently - including a Drizzle
+					// query builder, which is a thenable that only runs when executed. Server
+					// code must await it, handle it, or mark fire-and-forget with `void`.
+					files: ['src/lib/server/**/*.ts'],
+					ignores: ['src/**/*.test.ts', 'src/**/*.spec.ts', 'src/**/__tests__/**'],
+					languageOptions: { parserOptions: { projectService: true } },
+					rules: {
+						'@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: true }]
+					}
+				}
+			]
+		: []),
 	{
 		// Allow 'any' in test files for partial mocks
 		files: ['**/*.test.ts', '**/*.spec.ts', '**/test/**/*.ts'],

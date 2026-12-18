@@ -1248,11 +1248,12 @@ export class StalkerPortalClient {
 				if (reader) {
 					try {
 						const { done, value } = await reader.read();
-						reader.cancel();
+						reader.cancel().catch(() => undefined);
 						// If we got any bytes at all, stream is working
 						return !done && (value?.length ?? 0) > 0;
 					} catch {
-						reader.cancel();
+						// The stream is errored here, so cancel() rejects with that error.
+						reader.cancel().catch(() => undefined);
 						return false;
 					}
 				}

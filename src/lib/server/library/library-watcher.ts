@@ -293,7 +293,9 @@ export class LibraryWatcherService extends EventEmitter {
 		}
 
 		this.processTimeout = setTimeout(() => {
-			this.processPendingChanges();
+			this.processPendingChanges().catch((err) => {
+				logger.error({ err }, '[LibraryWatcher] Failed to process pending changes');
+			});
 		}, DEBOUNCE_TIME);
 	}
 
@@ -307,7 +309,9 @@ export class LibraryWatcherService extends EventEmitter {
 		}
 
 		this.processTimeout = setTimeout(() => {
-			this.processPendingChanges();
+			this.processPendingChanges().catch((err) => {
+				logger.error({ err }, '[LibraryWatcher] Failed to process pending changes');
+			});
 		}, DEBOUNCE_TIME);
 	}
 
