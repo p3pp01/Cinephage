@@ -476,19 +476,21 @@
 		const parts: string[] = [];
 
 		parts.push(
-			`Applied cleaned names to ${result.updated} channel${result.updated === 1 ? '' : 's'}`
+			result.updated === 1
+				? m.livetv_channels_appliedCleanNamesOne()
+				: m.livetv_channels_appliedCleanNames({ count: result.updated })
 		);
 
 		if (result.skippedExistingCustom > 0) {
 			parts.push(
-				`${result.skippedExistingCustom} already had custom name${result.skippedExistingCustom === 1 ? '' : 's'}`
+				result.skippedExistingCustom === 1
+					? m.livetv_channels_skippedCustomNameOne()
+					: m.livetv_channels_skippedCustomNameMany({ count: result.skippedExistingCustom })
 			);
 		}
 
 		if (result.skippedUnchanged > 0) {
-			parts.push(
-				`${result.skippedUnchanged} already looked clean${result.skippedUnchanged === 1 ? '' : 's'}`
-			);
+			parts.push(m.livetv_channels_skippedAlreadyClean({ count: result.skippedUnchanged }));
 		}
 
 		return parts.join(' - ');

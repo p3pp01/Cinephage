@@ -27,7 +27,11 @@
 	}: Props = $props();
 
 	const applicableCount = $derived(previews.length);
-	const selectedLabel = $derived(selectedCount === 1 ? 'channel' : 'channels');
+	const selectedLabel = $derived(
+		selectedCount === 1
+			? m.livetv_channelBulkCleanNamesModal_channelOne()
+			: m.livetv_channelBulkCleanNamesModal_channelMany()
+	);
 
 	function handleClose() {
 		if (loading) return;
@@ -54,7 +58,7 @@
 			type="button"
 			class="btn btn-circle btn-ghost btn-sm"
 			onclick={handleClose}
-			aria-label="Close"
+			aria-label={m.action_close()}
 			disabled={loading}
 		>
 			<X class="h-4 w-4" />
@@ -64,14 +68,14 @@
 	<div class="mb-4 grid gap-2 sm:grid-cols-3">
 		<div class="rounded-box border border-base-content/10 bg-base-200/50 p-3">
 			<div class="text-xs tracking-wide text-base-content/50 uppercase">
-				{m.livetv_channelBulkCleanNamesModal_selected({ count: selectedCount })}
+				{m.livetv_channelBulkCleanNamesModal_selected()}
 			</div>
 			<div class="mt-1 text-lg font-semibold">{selectedCount}</div>
 			<div class="text-sm text-base-content/60">{selectedLabel}</div>
 		</div>
 		<div class="rounded-box border border-success/20 bg-success/10 p-3">
 			<div class="text-xs tracking-wide text-success/70 uppercase">
-				{m.livetv_channelBulkCleanNamesModal_willApply({ count: applicableCount })}
+				{m.livetv_channelBulkCleanNamesModal_willApply()}
 			</div>
 			<div class="mt-1 text-lg font-semibold text-success">{applicableCount}</div>
 			<div class="text-sm text-base-content/60">
@@ -80,13 +84,14 @@
 		</div>
 		<div class="rounded-box border border-base-content/10 bg-base-200/50 p-3">
 			<div class="text-xs tracking-wide text-base-content/50 uppercase">
-				{m.livetv_channelBulkCleanNamesModal_skipped({
-					count: skippedExistingCustom + skippedUnchanged
-				})}
+				{m.livetv_channelBulkCleanNamesModal_skipped()}
 			</div>
 			<div class="mt-1 text-lg font-semibold">{skippedExistingCustom + skippedUnchanged}</div>
 			<div class="text-sm text-base-content/60">
-				{m.livetv_channelBulkCleanNamesModal_skippedDetails()}
+				{m.livetv_channelBulkCleanNamesModal_skippedDetails({
+					custom: skippedExistingCustom,
+					unchanged: skippedUnchanged
+				})}
 			</div>
 		</div>
 	</div>
@@ -153,7 +158,9 @@
 			{#if loading}
 				<Loader2 class="h-4 w-4 animate-spin" />
 			{/if}
-			{m.livetv_channelBulkCleanNamesModal_applyNames({ count: applicableCount })}
+			{applicableCount === 1
+				? m.livetv_channelBulkCleanNamesModal_applyNameOne()
+				: m.livetv_channelBulkCleanNamesModal_applyNames({ count: applicableCount })}
 		</button>
 	</div>
 </ModalWrapper>

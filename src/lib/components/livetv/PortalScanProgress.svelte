@@ -159,9 +159,7 @@
 			<div>
 				<h3 class="text-lg font-bold">
 					{#if isActive}
-						{m.livetv_portalScanProgress_scanningPortal({
-							name: worker?.metadata.portalName ?? ''
-						})}
+						{m.livetv_portalScanProgress_scanningPortal()}
 					{:else if isCompleted}
 						{m.livetv_portalScanProgress_scanComplete()}
 					{:else if isCancelled}
@@ -232,7 +230,7 @@
 		{#if isActive && currentMac}
 			<div class="mb-6">
 				<div class="text-sm text-base-content/60">
-					{m.livetv_portalScanProgress_currentlyTesting({ mac: currentMac })}
+					{m.livetv_portalScanProgress_currentlyTesting()}
 				</div>
 				<div class="font-mono text-lg">{currentMac}</div>
 				{#if estimatedTimeRemaining()}
@@ -282,7 +280,9 @@
 				{#if foundCount > 0}
 					<button class="btn btn-primary" onclick={handleViewResults}>
 						<Search class="h-4 w-4" />
-						{m.livetv_portalScanProgress_viewResults({ count: foundCount })}
+						{foundCount === 1
+							? m.livetv_portalScanProgress_viewResultOne()
+							: m.livetv_portalScanProgress_viewResults({ count: foundCount })}
 					</button>
 				{/if}
 			{/if}

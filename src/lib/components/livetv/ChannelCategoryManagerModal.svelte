@@ -262,7 +262,7 @@
 									{newColor === color ? 'border-white ring-2 ring-primary' : 'border-transparent'}"
 						style="background-color: {color}"
 						onclick={() => (newColor = newColor === color ? '' : color)}
-						title="Select {color}"
+						title={m.livetv_channelCategoryManagerModal_selectColor({ color })}
 					></button>
 				{/each}
 			</div>
@@ -413,7 +413,7 @@
 	open={deleteConfirmOpen}
 	title={m.livetv_channelCategoryManagerModal_deleteCategory()}
 	message={deleteCategoryMessage}
-	confirmLabel="Delete"
+	confirmLabel={m.action_delete()}
 	confirmVariant="error"
 	loading={!!deletingId}
 	onConfirm={deleteCategory}
