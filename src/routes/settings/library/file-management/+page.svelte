@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { FolderSync } from '@lucide/svelte';
+	import { AlertTriangle, FolderSync } from '@lucide/svelte';
 	import FolderBrowser from '#lib/components/library/FolderBrowser.svelte';
 	import TagInput from '#lib/components/ui/TagInput.svelte';
 	import { SettingsPage, SettingsSection } from '#lib/components/ui/settings/index.js';
@@ -273,6 +273,28 @@
 					</p>
 				</div>
 			</label>
+
+			{#if preferHardlink && importMode !== 'symlink' && data.hardlinkBlocked.length > 0}
+				<div class="alert alert-warning" role="alert">
+					<AlertTriangle class="mt-0.5 h-5 w-5 shrink-0" />
+					<div class="min-w-0 space-y-1">
+						<p class="font-medium">{m.settings_fileManagement_hardlinkBlockedTitle()}</p>
+						<p class="text-sm opacity-90">{m.settings_fileManagement_hardlinkBlockedDesc()}</p>
+						<ul class="list-inside list-disc text-sm break-all opacity-90">
+							{#each data.hardlinkBlocked as pair (pair.downloadClient + pair.downloadPath + pair.rootFolderPath)}
+								<li>
+									{m.settings_fileManagement_hardlinkBlockedPair({
+										client: pair.downloadClient,
+										downloadPath: pair.downloadPath,
+										rootFolder: pair.rootFolder,
+										rootFolderPath: pair.rootFolderPath
+									})}
+								</li>
+							{/each}
+						</ul>
+					</div>
+				</div>
+			{/if}
 		</div>
 	</SettingsSection>
 
