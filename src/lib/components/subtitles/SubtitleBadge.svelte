@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
 	interface Props {
 		language: string;
 		isForced?: boolean;
@@ -57,7 +58,7 @@
 	// Build tooltip reactively
 	const tooltip = $derived.by(() => {
 		const parts = [fullName];
-		if (isForced) parts.push('Forced');
+		if (isForced) parts.push(m.settings_subtitles_forced());
 		if (isHearingImpaired) parts.push('SDH/HI');
 		if (format) parts.push(format.toUpperCase());
 		return parts.join(' - ');

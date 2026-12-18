@@ -98,7 +98,7 @@
 
 <!-- Rate Limit -->
 <td class="text-center text-sm text-base-content/70">
-	{provider.requestsPerMinute}/min
+	{m.subtitleProviders_table_perMinute({ count: provider.requestsPerMinute })}
 </td>
 
 <!-- Actions -->

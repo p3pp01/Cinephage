@@ -314,7 +314,7 @@
 							</button>
 						{/if}
 						<span class="badge shrink-0 gap-1 badge-ghost badge-sm">
-							{provider.requestsPerMinute}/min
+							{m.subtitleProviders_table_perMinute({ count: provider.requestsPerMinute })}
 						</span>
 						<span class="badge shrink-0 badge-outline badge-sm">{provider.priority}</span>
 					</div>
