@@ -131,6 +131,9 @@ function mapTorrentStatus(
 		case 'uploading':
 		case 'forcedUP':
 		case 'stalledUP':
+		// Finished and waiting for a seeding slot (qBittorrent queueing limits):
+		// the files are complete, so it must not wait in 'queued' where import never runs.
+		case 'queuedUP':
 			return 'seeding';
 
 		case 'pausedDL':
@@ -140,7 +143,6 @@ function mapTorrentStatus(
 			return 'paused';
 
 		case 'queuedDL':
-		case 'queuedUP':
 		case 'checkingDL':
 		case 'checkingUP':
 		case 'checkingResumeData':
