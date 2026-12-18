@@ -6981,5 +6981,11 @@
 	"settings_languages_profiles_satisfiedByAudioAdd": "Aggiungi lingua audio",
 	"settings_languages_profiles_satisfiedByAudioRemove": "Rimuovi {language}",
 	"settings_languages_profiles_satisfiedByAudioSummary": "non necessario con audio {languages}",
-	"settings_languages_profiles_satisfiedByAudioHelp": "Un requisito con lingue audio impostate risulta soddisfatto quando l'audio rilevato del file (ffprobe) ne contiene una. I file non ancora analizzati richiedono comunque i sottotitoli."
+	"settings_languages_profiles_satisfiedByAudioHelp": "Un requisito con lingue audio impostate risulta soddisfatto quando l'audio rilevato del file (ffprobe) ne contiene una. I file non ancora analizzati richiedono comunque i sottotitoli.",
+	"settings_languages_profiles_upgradeAudioUntil": "Upgrade dell'audio fino a",
+	"settings_languages_profiles_upgradeAudioNever": "Mai",
+	"settings_languages_profiles_upgradeAudioUntilHint": "I file il cui audio rilevato è sotto questa lingua possono essere sostituiti da una release in questa lingua, o in una più in alto nell'ordine, anche senza un punteggio migliore. Una release in un'altra lingua più in basso non li sostituisce mai.",
+	"settings_languages_profiles_upgradeAudioAllowLowerQuality": "Accetta una qualità inferiore per la lingua",
+	"settings_languages_profiles_upgradeAudioAllowLowerQualityHint": "Una release nella lingua di destinazione può sostituire un file di qualità migliore, purché il profilo qualità la accetti. Se disattivato, deve essere almeno buona quanto il file attuale.",
+	"settings_languages_profiles_upgradeAudioSummary": "Upgrade dell'audio fino a {language}"
 }
