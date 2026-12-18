@@ -255,3 +255,64 @@ describe('OpenSubtitlesProvider - authentication (Bug #180)', () => {
 		expect(loginCount).toBe(1);
 	});
 });
+
+describe('OpenSubtitlesProvider - AI and machine translations', () => {
+	beforeEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	const withTranslations = {
+		total_count: 3,
+		data: [
+			SEARCH_RESPONSE.data[0],
+			{
+				...SEARCH_RESPONSE.data[0],
+				id: '2',
+				attributes: {
+					...SEARCH_RESPONSE.data[0].attributes,
+					subtitle_id: '2',
+					files: [{ file_id: 456, file_name: 'Inception.ai.srt' }],
+					ai_translated: true
+				}
+			},
+			{
+				...SEARCH_RESPONSE.data[0],
+				id: '3',
+				attributes: {
+					...SEARCH_RESPONSE.data[0].attributes,
+					subtitle_id: '3',
+					files: [{ file_id: 789, file_name: 'Inception.mt.srt' }],
+					machine_translated: true
+				}
+			}
+		]
+	};
+
+	async function searchWith(settings?: Record<string, unknown>) {
+		const provider = new OpenSubtitlesProvider(makeConfig({ settings }));
+		const urls: string[] = [];
+		vi.spyOn(provider, 'fetchWithTimeout').mockImplementation(async (url: string) => {
+			urls.push(url);
+			return { ok: true, json: async () => withTranslations } as Response;
+		});
+		const results = await provider.search({ title: 'Inception', year: 2010, languages: ['it'] });
+		const query = new URL(urls.find((u) => u.includes('/subtitles'))!).searchParams;
+		return { results, query };
+	}
+
+	it('asks for and keeps only human-made subtitles by default', async () => {
+		const { results, query } = await searchWith();
+
+		expect(query.get('ai_translated')).toBe('exclude');
+		expect(query.get('machine_translated')).toBe('exclude');
+		expect(results.map((r) => r.providerSubtitleId)).toEqual(['123']);
+	});
+
+	it('includes translated subtitles when the setting is on', async () => {
+		const { results, query } = await searchWith({ includeAiTranslated: true });
+
+		expect(query.get('ai_translated')).toBe('include');
+		expect(query.get('machine_translated')).toBe('include');
+		expect(results.map((r) => r.providerSubtitleId)).toEqual(['123', '456', '789']);
+	});
+});

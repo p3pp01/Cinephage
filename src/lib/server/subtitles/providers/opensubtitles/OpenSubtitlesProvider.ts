@@ -14,7 +14,8 @@ import type {
 	SubtitleSearchCriteria,
 	SubtitleSearchResult,
 	ProviderSearchOptions,
-	LanguageCode
+	LanguageCode,
+	SubtitleProviderConfig
 } from '../../types';
 import type {
 	OpenSubtitlesSearchParams,
@@ -68,6 +69,13 @@ export class OpenSubtitlesProvider extends BaseSubtitleProvider {
 	private token: string | null = null;
 	private tokenExpiry: Date | null = null;
 	private baseUrl: string = API_BASE_URL;
+	/** Off unless the user opts in: AI and machine translations are left out. */
+	private readonly includeAiTranslated: boolean;
+
+	constructor(config: SubtitleProviderConfig) {
+		super(config);
+		this.includeAiTranslated = config.settings?.['includeAiTranslated'] === true;
+	}
 
 	get implementation(): string {
 		return 'opensubtitles';
@@ -153,6 +161,11 @@ export class OpenSubtitlesProvider extends BaseSubtitleProvider {
 				params.foreign_parts_only = 'include';
 			}
 
+			// AI and machine translations (the API includes AI ones by default)
+			const translated = this.includeAiTranslated ? 'include' : 'exclude';
+			params.ai_translated = translated;
+			params.machine_translated = translated;
+
 			// Order by download count for reliability
 			params.order_by = 'download_count';
 			params.order_direction = 'desc';
@@ -164,8 +177,15 @@ export class OpenSubtitlesProvider extends BaseSubtitleProvider {
 				options?.timeout
 			);
 
-			// Transform results
-			const results = response.data.map((item) => this.transformResult(item));
+			// Transform results. Translated ones are dropped here too, in case the
+			// API ever ignores the filter.
+			const results = response.data
+				.filter(
+					(item) =>
+						this.includeAiTranslated ||
+						(!item.attributes.ai_translated && !item.attributes.machine_translated)
+				)
+				.map((item) => this.transformResult(item));
 
 			this.logSearch(criteria, results.length);
 			return results;

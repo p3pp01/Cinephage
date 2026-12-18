@@ -50,6 +50,14 @@ export const PROVIDER_INFO: ProviderInfo = {
 				type: 'string',
 				required: false,
 				description: 'Optional: Required if username is provided'
+			},
+			{
+				key: 'includeAiTranslated',
+				label: 'Include AI/machine translated',
+				type: 'boolean',
+				required: false,
+				description:
+					'Also return subtitles translated by AI or machine translation. Off: only human-made subtitles.'
 			}
 		],
 		defaultRequestsPerMinute: 40
