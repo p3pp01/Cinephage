@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
 	deleteDirectoryWithinRoot,
 	deleteFilesWithinRoot,
 	namesRootItself,
+	recycleDirectoryWithinRoot,
+	recycleFilesWithinRoot,
 	resolvePathWithinRoot
 } from './delete-helpers.js';
 
@@ -110,6 +112,69 @@ describe('delete-helpers', () => {
 			await expect(deleteFilesWithinRoot(root, ['../outside.mkv'])).rejects.toThrow(
 				/outside root folder/
 			);
+		});
+	});
+
+	describe('recycleDirectoryWithinRoot', () => {
+		it('moves the folder under <root>/.trash with its contents', async () => {
+			const destination = await recycleDirectoryWithinRoot(root, 'Test Movie (2024)');
+
+			expect(destination).toBe(join(root, '.trash', 'Test Movie (2024)'));
+			expect(await readFile(join(destination, 'movie.mkv'), 'utf8')).toBe('data');
+			expect(await readdir(root)).not.toContain('Test Movie (2024)');
+		});
+
+		it('keeps both copies when the same folder is recycled twice', async () => {
+			const first = await recycleDirectoryWithinRoot(root, 'Test Movie (2024)');
+			await mkdir(join(root, 'Test Movie (2024)'));
+			await writeFile(join(root, 'Test Movie (2024)', 'movie.mkv'), 'second');
+
+			const second = await recycleDirectoryWithinRoot(root, 'Test Movie (2024)');
+
+			expect(second).not.toBe(first);
+			expect(second.startsWith(`${first} (deleted `)).toBe(true);
+			expect(await readFile(join(first, 'movie.mkv'), 'utf8')).toBe('data');
+			expect(await readFile(join(second, 'movie.mkv'), 'utf8')).toBe('second');
+		});
+
+		it('refuses the root itself, the recycle bin and paths outside the root', async () => {
+			await expect(recycleDirectoryWithinRoot(root, '.')).rejects.toThrow(/root folder itself/);
+			await mkdir(join(root, '.trash', 'old'), { recursive: true });
+			await expect(recycleDirectoryWithinRoot(root, '.trash')).rejects.toThrow(/recycle bin/);
+			await expect(recycleDirectoryWithinRoot(root, '.trash/old')).rejects.toThrow(/recycle bin/);
+			await expect(recycleDirectoryWithinRoot(root, '../elsewhere')).rejects.toThrow(
+				/outside root folder/
+			);
+		});
+
+		it('refuses a folder reached through a symlink that leaves the root', async () => {
+			const outside = await mkdtemp(join(tmpdir(), 'cinephage-out-'));
+			await mkdir(join(outside, 'Victim'));
+			await symlink(outside, join(root, 'link'));
+			try {
+				await expect(recycleDirectoryWithinRoot(root, 'link/Victim')).rejects.toThrow(
+					/escapes root folder/
+				);
+				expect(await readdir(outside)).toContain('Victim');
+			} finally {
+				await rm(outside, { recursive: true, force: true });
+			}
+		});
+
+		it('returns quietly when the folder is already gone', async () => {
+			const result = await recycleDirectoryWithinRoot(root, 'Missing (1999)');
+			expect(result).toBe(join(root, 'Missing (1999)'));
+			expect(await readdir(root)).not.toContain('.trash');
+		});
+	});
+
+	describe('recycleFilesWithinRoot', () => {
+		it('moves root-level files under <root>/.trash and skips missing ones', async () => {
+			const moved = await recycleFilesWithinRoot(root, ['loose-movie.mkv', 'missing.mkv']);
+
+			expect(moved).toEqual([join(root, '.trash', 'loose-movie.mkv')]);
+			expect(await readdir(root)).not.toContain('loose-movie.mkv');
+			expect(await readFile(moved[0], 'utf8')).toBe('data');
 		});
 	});
 });
