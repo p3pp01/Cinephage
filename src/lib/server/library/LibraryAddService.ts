@@ -15,6 +15,10 @@ import { eq } from 'drizzle-orm';
 import { tmdb } from '#lib/server/tmdb.js';
 import { qualityFilter } from '#lib/server/quality/index.js';
 import { searchOnAdd } from './searchOnAdd.js';
+import {
+	recordManualSearchAttempt,
+	recordManualMultiItemResults
+} from './searchOnAdd/manual-search-history.js';
 import { SearchWorker, workerManager } from '#lib/server/workers/index.js';
 import { ValidationError, NotFoundError, ExternalServiceError } from '#lib/errors/index.js';
 import { createChildLogger } from '#lib/logging/index.js';
@@ -219,6 +223,23 @@ export async function fetchSeriesDetails(tmdbId: number) {
 }
 
 /**
+ * Write the outcome of an on-add search to the monitoring history, so a
+ * search that failed (or never ran) when a title was added or a request was
+ * approved shows up in the Searches tab. A history write must never fail the
+ * search it describes.
+ */
+async function recordOnAddHistory(
+	write: () => Promise<void>,
+	context: Record<string, unknown>
+): Promise<void> {
+	try {
+		await write();
+	} catch (err) {
+		logger.warn({ ...context, err }, '[LibraryAddService] Could not record on-add search');
+	}
+}
+
+/**
  * Trigger search-on-add for a movie with worker fallback
  */
 export async function triggerMovieSearch(params: {
@@ -245,7 +266,33 @@ export async function triggerMovieSearch(params: {
 			{ movieId, code: availability.code },
 			'[LibraryAddService] Skipping on-add search: no automatic indexers available'
 		);
+		await recordOnAddHistory(
+			() =>
+				recordManualSearchAttempt(
+					{ movieId },
+					{ success: false, error: availability.message },
+					'on_add',
+					{ stampLastSearch: false }
+				),
+			{ movieId }
+		);
 		return { triggered: false, searchWarning: availability.message };
+	}
+
+	async function runMovieSearch() {
+		const result = await searchOnAdd.searchForMovie({
+			movieId,
+			tmdbId,
+			imdbId,
+			title,
+			year,
+			scoringProfileId,
+			bypassMonitoring: true
+		});
+		await recordOnAddHistory(() => recordManualSearchAttempt({ movieId }, result, 'on_add'), {
+			movieId
+		});
+		return result;
 	}
 
 	const worker = new SearchWorker({
@@ -254,15 +301,7 @@ export async function triggerMovieSearch(params: {
 		title,
 		tmdbId,
 		searchFn: async () => {
-			const result = await searchOnAdd.searchForMovie({
-				movieId,
-				tmdbId,
-				imdbId,
-				title,
-				year,
-				scoringProfileId,
-				bypassMonitoring: true
-			});
+			const result = await runMovieSearch();
 			return {
 				searched: 1,
 				found: result.success ? 1 : 0,
@@ -284,25 +323,15 @@ export async function triggerMovieSearch(params: {
 			'[LibraryAddService] Could not create search worker, running directly'
 		);
 
-		searchOnAdd
-			.searchForMovie({
-				movieId,
-				tmdbId,
-				imdbId,
-				title,
-				year,
-				scoringProfileId,
-				bypassMonitoring: true
-			})
-			.catch((e: unknown) => {
-				logger.warn(
-					{
-						movieId,
-						error: e instanceof Error ? e.message : 'Unknown error'
-					},
-					'[LibraryAddService] Background search failed for movie'
-				);
-			});
+		runMovieSearch().catch((e: unknown) => {
+			logger.warn(
+				{
+					movieId,
+					error: e instanceof Error ? e.message : 'Unknown error'
+				},
+				'[LibraryAddService] Background search failed for movie'
+			);
+		});
 
 		return { triggered: true };
 	}
@@ -337,11 +366,27 @@ export async function triggerSeriesSearch(params: {
 			{ seriesId, code: availability.code },
 			'[LibraryAddService] Skipping on-add search: no automatic indexers available'
 		);
+		await recordOnAddHistory(
+			() =>
+				recordManualSearchAttempt(
+					{ seriesId },
+					{ success: false, error: availability.message },
+					'on_add',
+					{ stampLastSearch: false }
+				),
+			{ seriesId }
+		);
 		return { triggered: false, searchWarning: availability.message };
 	}
 
 	async function runSeriesSearch(): Promise<{ searched: number; found: number; grabbed: number }> {
 		const result = await searchOnAdd.searchForMissingEpisodes(seriesId);
+		if (result.results.length > 0) {
+			await recordOnAddHistory(
+				() => recordManualMultiItemResults(seriesId, result.results, 'on_add'),
+				{ seriesId }
+			);
+		}
 		if (result.summary.searched > 0) {
 			return {
 				searched: result.summary.searched,
@@ -370,6 +415,9 @@ export async function triggerSeriesSearch(params: {
 			year: seriesData.year ?? undefined,
 			scoringProfileId: seriesData.scoringProfileId ?? undefined,
 			bypassMonitoring: true
+		});
+		await recordOnAddHistory(() => recordManualSearchAttempt({ seriesId }, broadResult, 'on_add'), {
+			seriesId
 		});
 		return {
 			searched: 1,

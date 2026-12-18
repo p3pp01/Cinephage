@@ -1,9 +1,12 @@
 /**
- * Records manually-triggered "Auto-grab" attempts (movie/episode/season/
- * series-missing buttons on a library detail page - NOT the Interactive
- * Search modal, which stays fully supervised and out of scope here) into
- * monitoringHistory, tagged taskType 'manual' so they're distinguishable
- * from scheduled runs.
+ * Records searches that don't come from a scheduled task into
+ * monitoringHistory:
+ * - manually-triggered "Auto-grab" attempts (movie/episode/season/
+ *   series-missing buttons on a library detail page - NOT the Interactive
+ *   Search modal, which stays fully supervised and out of scope here),
+ *   tagged taskType 'manual';
+ * - the search that runs when a title is added to the library, including
+ *   when a request is approved or a smart list adds it, tagged 'on_add'.
  */
 
 import { db } from '#lib/server/db/index.js';
@@ -19,6 +22,8 @@ function deriveStatus(result: GrabResult): 'grabbed' | 'no_results' | 'error' {
 	return 'error';
 }
 
+export type SearchHistoryTaskType = 'manual' | 'on_add';
+
 export interface ManualSearchTarget {
 	movieId?: string;
 	seriesId?: string;
@@ -28,13 +33,19 @@ export interface ManualSearchTarget {
 
 export async function recordManualSearchAttempt(
 	target: ManualSearchTarget,
-	result: GrabResult
+	result: GrabResult,
+	taskType: SearchHistoryTaskType = 'manual',
+	options: {
+		/** False when no search reached the indexers, so the item's cooldown must not move. */
+		stampLastSearch?: boolean;
+	} = {}
 ): Promise<void> {
 	const executedAt = new Date().toISOString();
 	const status = deriveStatus(result);
+	const stampLastSearch = options.stampLastSearch ?? true;
 
 	await db.insert(monitoringHistory).values({
-		taskType: 'manual',
+		taskType,
 		movieId: target.movieId,
 		seriesId: target.seriesId,
 		seasonNumber: target.seasonNumber,
@@ -49,6 +60,8 @@ export async function recordManualSearchAttempt(
 		indexersQueried: result.indexersQueried,
 		executedAt
 	});
+
+	if (!stampLastSearch) return;
 
 	if (target.movieId) {
 		await db
@@ -74,7 +87,8 @@ export async function recordManualSearchAttempt(
  */
 export async function recordManualMultiItemResults(
 	seriesId: string,
-	results: AutoSearchItemResult[]
+	results: AutoSearchItemResult[],
+	taskType: SearchHistoryTaskType = 'manual'
 ): Promise<void> {
 	if (results.length === 0) return;
 
@@ -101,7 +115,7 @@ export async function recordManualMultiItemResults(
 				: 'no_results';
 
 		await db.insert(monitoringHistory).values({
-			taskType: 'manual',
+			taskType,
 			seriesId,
 			seasonNumber: item.wasPackGrab ? seasonByEpisodeId.get(item.itemId) : undefined,
 			episodeId: item.wasPackGrab ? undefined : item.itemId,

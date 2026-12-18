@@ -58,7 +58,8 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
 	pendingRelease: 'Pending Release',
 	smartListRefresh: 'Smart List Refresh',
 	media_move: 'File Move',
-	manual: 'Manual (Autograb)'
+	manual: 'Manual (Autograb)',
+	on_add: 'Search on Add'
 };
 
 /**
