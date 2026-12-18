@@ -23,7 +23,8 @@ import {
 	episodeFiles,
 	episodes,
 	stalledOrphanTracking,
-	deadDownloadSearches
+	deadDownloadSearches,
+	acquisitionIntents
 } from '#lib/server/db/schema.js';
 import { eq, and, or, inArray, not, notInArray, isNull, isNotNull, desc, sql } from 'drizzle-orm';
 import { getDownloadClientManager } from '../DownloadClientManager';
@@ -998,6 +999,14 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 			const stalledBlocklistHours = await this.getStalledBlocklistHours();
 			const sweepNow = Date.now();
 
+			// Torrents Cinephage itself added: any queue row (whatever its status),
+			// any history row, any acquisition intent resolved to an info hash. The
+			// stalled sweep deletes data, so it only ever touches these - a torrent
+			// that merely sits in our category may belong to Radarr, Sonarr or a person.
+			const ownedHashes = stalledHandlingEnabled
+				? await this.loadOwnedTorrentHashes()
+				: new Set<string>();
+
 			for (const { client, instance } of enabledClients) {
 				try {
 					const downloads = await instance.getDownloads();
@@ -1022,12 +1031,26 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 						}
 
 						// Stalled/stuck orphan: a torrent stuck stalled in our category with no
-						// active queue row (untracked, or only failed/terminal rows). Items WITH an
-						// active row are owned by the queue-based handleStalledDownloads, so we leave
-						// those to it. Checked before the knownHashes skip so failed-only torrents
-						// (which are in knownHashes but not active) still get swept.
+						// active queue row (only failed/terminal rows, or a history row). Items WITH
+						// an active row are owned by the queue-based handleStalledDownloads, so we
+						// leave those to it. A torrent Cinephage never added is left alone: the
+						// category alone does not make it ours. Checked before the knownHashes skip
+						// so failed-only torrents (which are in knownHashes but not active) still
+						// get swept.
 						if (stalledHandlingEnabled && download.status === 'stalled') {
-							if (!activeHashes.has(hashLower)) {
+							if (activeHashes.has(hashLower)) {
+								// handleStalledDownloads owns it.
+							} else if (!ownedHashes.has(hashLower)) {
+								logger.debug(
+									{ name: download.name, hash: download.hash, category: download.category },
+									'Stalled torrent in our category was not added by Cinephage; leaving it alone'
+								);
+								result.skipped.push({
+									name: download.name,
+									hash: download.hash,
+									reason: 'Not added by Cinephage'
+								});
+							} else {
 								seenStalledHashes.add(hashLower);
 								await this.handleStalledOrphan(
 									client.id,
@@ -1135,6 +1158,37 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 		);
 
 		return result;
+	}
+
+	/**
+	 * Hashes (and usenet download ids) of everything Cinephage ever sent to a
+	 * download client, lower-cased: queue rows of any status, history rows and
+	 * acquisition intents resolved to an info hash.
+	 */
+	private async loadOwnedTorrentHashes(): Promise<Set<string>> {
+		const owned = new Set<string>();
+		const add = (value: string | null | undefined) => {
+			if (value) owned.add(value.toLowerCase());
+		};
+		for (const row of await db
+			.select({ downloadId: downloadQueue.downloadId, infoHash: downloadQueue.infoHash })
+			.from(downloadQueue)) {
+			add(row.downloadId);
+			add(row.infoHash);
+		}
+		for (const row of await db
+			.select({ downloadId: downloadHistory.downloadId, infoHash: downloadHistory.infoHash })
+			.from(downloadHistory)) {
+			add(row.downloadId);
+			add(row.infoHash);
+		}
+		for (const row of await db
+			.select({ value: acquisitionIntents.identityValue })
+			.from(acquisitionIntents)
+			.where(eq(acquisitionIntents.identityKind, 'info_hash'))) {
+			add(row.value);
+		}
+		return owned;
 	}
 
 	/**
