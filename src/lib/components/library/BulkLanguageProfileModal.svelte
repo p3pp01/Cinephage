@@ -1,5 +1,4 @@
 <script lang="ts">
-	import * as m from '#lib/paraglide/messages.js';
 	import { withBase } from '#lib/paths.js';
 	/**
 	 * Bulk language profile assignment modal.
