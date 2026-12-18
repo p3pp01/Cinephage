@@ -21,6 +21,7 @@
 		en: 'English',
 		de: 'Deutsch',
 		es: 'Español',
+		it: 'Italiano',
 		ru: 'Русский'
 	};
 
