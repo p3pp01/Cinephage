@@ -139,7 +139,7 @@
 			new RegExp(pattern);
 			return { valid: true };
 		} catch (e) {
-			return { valid: false, error: e instanceof Error ? e.message : 'Invalid regex' };
+			return { valid: false, error: e instanceof Error ? e.message : m.formats_invalidRegex() };
 		}
 	}
 
@@ -309,7 +309,7 @@
 								<div
 									class="flex h-9 items-center rounded-md border border-base-300 bg-base-200 px-3 text-sm text-base-content/70"
 								>
-									Matches releases where Atmos is detected
+									{m.formats_atmosMatchHint()}
 								</div>
 							{:else if condition.type === 'hdr'}
 								<select
@@ -401,7 +401,7 @@
 									class="input-bordered input w-full input-sm"
 									value={condition.indexer ?? ''}
 									disabled={readonly}
-									placeholder="Indexer name"
+									placeholder={m.formats_indexerNamePlaceholder()}
 									oninput={(e) => updateCondition(index, { indexer: e.currentTarget.value })}
 								/>
 							{/if}
@@ -447,9 +447,9 @@
 	<div class="rounded-lg bg-base-200 p-3 text-xs text-base-content/70">
 		<p class="mb-1 font-medium">{m.formats_conditionLogicTitle()}</p>
 		<ul class="list-inside list-disc space-y-0.5">
-			<li>{m.formats_conditionLogicRequired({ required: 'Required' })}</li>
-			<li>{m.formats_conditionLogicOptional({ optional: 'Optional' })}</li>
-			<li>{m.formats_conditionLogicNegate({ negate: 'Negate' })}</li>
+			<li>{m.formats_conditionLogicRequired({ required: m.formats_requiredLabel() })}</li>
+			<li>{m.formats_conditionLogicOptional({ optional: m.formats_optionalLabel() })}</li>
+			<li>{m.formats_conditionLogicNegate({ negate: m.formats_negateLabel() })}</li>
 		</ul>
 	</div>
 </div>

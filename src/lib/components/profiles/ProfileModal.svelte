@@ -656,7 +656,7 @@
 								class="input-bordered input input-sm"
 								bind:value={name}
 								disabled={isFullyReadonly}
-								placeholder="My Music Profile"
+								placeholder={m.profiles_namePlaceholderMusic()}
 							/>
 						</div>
 
@@ -670,7 +670,7 @@
 								bind:value={description}
 								disabled={isFullyReadonly}
 								maxlength={maxDescriptionLength}
-								placeholder="Describe what this profile is for..."></textarea>
+								placeholder={m.profileModal_descPlaceholder()}></textarea>
 							{#if !isFullyReadonly}
 								<div class="label py-1">
 									<span class="label-text-alt text-xs {descriptionTooLong ? 'text-error' : ''}">
@@ -758,7 +758,7 @@
 										musicMinSizeMbInput = sanitizeDecimalInput(event.currentTarget.value, 0);
 									}}
 									disabled={isFullyReadonly}
-									placeholder="No floor"
+									placeholder={m.profiles_noFloor()}
 								/>
 							</div>
 							<div class="form-control">
@@ -775,7 +775,7 @@
 										musicMaxSizeMbInput = sanitizeDecimalInput(event.currentTarget.value, 0);
 									}}
 									disabled={isFullyReadonly}
-									placeholder="No ceiling"
+									placeholder={m.profiles_noCeiling()}
 								/>
 							</div>
 						</div>
@@ -856,7 +856,7 @@
 										class="btn btn-square btn-ghost btn-xs"
 										disabled={index === 0 || isFullyReadonly}
 										onclick={() => moveTier(index, -1)}
-										aria-label="Up"
+										aria-label={m.profiles_tierMoveUp()}
 									>
 										<ArrowUp class="h-3.5 w-3.5" />
 									</button>
@@ -865,7 +865,7 @@
 										class="btn btn-square btn-ghost btn-xs"
 										disabled={index === musicTiers.length - 1 || isFullyReadonly}
 										onclick={() => moveTier(index, 1)}
-										aria-label="Down"
+										aria-label={m.profiles_tierMoveDown()}
 									>
 										<ArrowDown class="h-3.5 w-3.5" />
 									</button>
@@ -909,7 +909,7 @@
 								class="input-bordered input input-sm"
 								bind:value={name}
 								disabled={isCoreReadonly}
-								placeholder="My Custom Profile"
+								placeholder={m.profiles_namePlaceholder()}
 							/>
 						</div>
 
@@ -923,7 +923,7 @@
 								bind:value={description}
 								disabled={isCoreReadonly}
 								maxlength={maxDescriptionLength}
-								placeholder="Describe what this profile is for..."></textarea>
+								placeholder={m.profileModal_descPlaceholder()}></textarea>
 							{#if !isCoreReadonly}
 								<div class="label py-1">
 									<span class="label-text-alt text-xs {descriptionTooLong ? 'text-error' : ''}">
@@ -931,7 +931,7 @@
 									</span>
 									{#if descriptionTooLong}
 										<span class="label-text-alt text-xs text-error">
-											Max {maxDescriptionLength} characters.
+											{m.validation_maxChars({ max: maxDescriptionLength })}
 										</span>
 									{/if}
 								</div>
@@ -1044,7 +1044,7 @@
 												2
 											)}
 										disabled={isFullyReadonly}
-										placeholder="No min"
+										placeholder={m.noMin()}
 									/>
 								</div>
 
@@ -1072,7 +1072,7 @@
 												2
 											)}
 										disabled={isFullyReadonly}
-										placeholder="No max"
+										placeholder={m.noMax()}
 									/>
 								</div>
 							</div>
@@ -1102,7 +1102,7 @@
 												0
 											)}
 										disabled={isFullyReadonly}
-										placeholder="No min"
+										placeholder={m.noMin()}
 									/>
 									{#if episodeMinSizeMbValue}
 										<div class="label py-0">
@@ -1137,7 +1137,7 @@
 												0
 											)}
 										disabled={isFullyReadonly}
-										placeholder="No max"
+										placeholder={m.noMax()}
 									/>
 									{#if episodeMaxSizeMbValue}
 										<div class="label py-0">
@@ -1207,12 +1207,18 @@
 						onclick={() => (activeTab = 'formats')}
 					>
 						<Layers class="h-4 w-4 text-base-content/50" />
-						<span class="flex-1 text-left text-base-content/70">Format configuration</span>
+						<span class="flex-1 text-left text-base-content/70"
+							>{m.profiles_formatConfiguration()}</span
+						>
 						{#if scoredFormatCount > 0}
-							<span class="badge badge-sm badge-primary">{scoredFormatCount} scored</span>
+							<span class="badge badge-sm badge-primary"
+								>{m.profiles_scoredCount({ count: scoredFormatCount })}</span
+							>
 						{/if}
 						{#if requiredFormatCount > 0}
-							<span class="badge badge-sm badge-warning">{requiredFormatCount} required</span>
+							<span class="badge badge-sm badge-warning"
+								>{m.profiles_requiredCount({ count: requiredFormatCount })}</span
+							>
 						{/if}
 					</button>
 				{/if}
@@ -1231,10 +1237,9 @@
 				<!-- Required Formats -->
 				{#if allFormats.length > 0}
 					<div class="rounded-lg border border-base-300 p-4">
-						<p class="text-sm font-medium">Required Formats</p>
+						<p class="text-sm font-medium">{m.profiles_requiredFormats_title()}</p>
 						<p class="mt-0.5 text-xs text-base-content/60">
-							AND formats must all match. OR formats need at least one match. Leave empty for normal
-							scoring behaviour.
+							{m.profiles_requiredFormats_desc()}
 						</p>
 
 						{#if requiredFormats.length > 0}
@@ -1250,7 +1255,7 @@
 											<button
 												type="button"
 												class="font-mono text-xs opacity-70 hover:opacity-100"
-												aria-label="Toggle operator for {name}"
+												aria-label={m.profiles_requiredFormats_toggleOperator({ name })}
 												onclick={() => {
 													requiredFormats = requiredFormats.map((e) =>
 														e.id === entry.id ? { ...e, op: e.op === 'AND' ? 'OR' : 'AND' } : e
@@ -1265,7 +1270,7 @@
 											<button
 												type="button"
 												class="opacity-70 hover:opacity-100"
-												aria-label="Remove {name}"
+												aria-label={m.profiles_requiredFormats_remove({ name })}
 												onclick={() => {
 													requiredFormats = requiredFormats.filter((e) => e.id !== entry.id);
 												}}
@@ -1299,7 +1304,7 @@
 									<input
 										type="text"
 										class="input w-full rounded-full border-base-content/20 bg-base-200/60 py-2 pr-4 pl-10 text-sm transition-all duration-200 placeholder:text-base-content/40 hover:bg-base-200 focus:border-primary/50 focus:bg-base-200 focus:ring-1 focus:ring-primary/20 focus:outline-none"
-										placeholder="Search formats to require..."
+										placeholder={m.profiles_requiredFormats_searchPlaceholder()}
 										bind:value={requiredFormatSearch}
 									/>
 								</div>
@@ -1327,7 +1332,7 @@
 									</div>
 								{:else if requiredFormatSearch && filteredAvailable.length === 0}
 									<p class="px-1 text-xs text-base-content/50">
-										No formats match "{requiredFormatSearch}"
+										{m.profiles_requiredFormats_noMatch({ query: requiredFormatSearch })}
 									</p>
 								{/if}
 							</div>
@@ -1458,7 +1463,7 @@
 				onclick={() => onReset(profile.id)}
 				disabled={saving}
 			>
-				Reset scores to defaults
+				{m.profiles_resetScores()}
 			</button>
 		{/if}
 		<div class="flex-1"></div>

@@ -104,11 +104,14 @@
 			testResult = {
 				matched: data.matched,
 				details: data.matched
-					? `Matched ${data.matchedConditions}/${data.totalConditions} conditions`
-					: `Did not match. ${data.failedConditions} required conditions failed.`
+					? m.formats_testMatchedDetails({
+							matched: data.matchedConditions,
+							total: data.totalConditions
+						})
+					: m.formats_testNotMatchedDetails({ count: data.failedConditions })
 			};
 		} catch {
-			testResult = { matched: false, details: 'Test request failed' };
+			testResult = { matched: false, details: m.formats_testRequestFailed() };
 		} finally {
 			testing = false;
 		}
@@ -293,7 +296,7 @@
 	<!-- Footer -->
 	<div class="modal-action mt-6 border-t border-base-300 pt-4">
 		<button type="button" class="btn btn-ghost" onclick={onClose}>
-			{isReadonly ? 'Close' : 'Cancel'}
+			{isReadonly ? m.action_close() : m.action_cancel()}
 		</button>
 		{#if !isReadonly}
 			<button
@@ -307,7 +310,7 @@
 				{:else}
 					<Save class="h-4 w-4" />
 				{/if}
-				Save
+				{m.action_save()}
 			</button>
 		{/if}
 	</div>
