@@ -222,10 +222,10 @@
 				total = result.data.pagination.total;
 				currentPage = pg;
 			} else {
-				toasts.error(result.error || 'Failed to load records');
+				toasts.error(result.error || m.reports_failedToLoad());
 			}
 		} catch {
-			toasts.error('Failed to load records');
+			toasts.error(m.reports_failedToLoad());
 		} finally {
 			loading = false;
 		}
@@ -372,21 +372,21 @@
 	function renamingReasonShortLabel(reason: string) {
 		switch (reason) {
 			case 'collision':
-				return 'Collision';
+				return m.reports_renaming_short_collision();
 			case 'io_error':
 				return 'I/O';
 			case 'permission_denied':
-				return 'Permission';
+				return m.reports_renaming_short_permission();
 			case 'source_not_found':
-				return 'Not found';
+				return m.reports_renaming_short_notFound();
 			case 'path_too_long':
-				return 'Too long';
+				return m.reports_renaming_short_tooLong();
 			case 'invalid_chars':
-				return 'Inv. chars';
+				return m.reports_renaming_short_invalidChars();
 			case 'disk_full':
-				return 'No space';
+				return m.reports_renaming_short_noSpace();
 			case 'preview_error':
-				return 'Preview';
+				return m.reports_renaming_short_preview();
 			default:
 				return reason;
 		}
@@ -412,7 +412,7 @@
 		};
 		const ok = await copyToClipboard(JSON.stringify(bundle, null, 2));
 		if (ok) toasts.success(m.reports_renaming_bundleCopied());
-		else toasts.error('Failed to copy');
+		else toasts.error(m.common_failedToCopy());
 	}
 
 	function rejectedUrlParams() {
@@ -522,13 +522,13 @@
 	function rejectedReasonShortLabel(reason: string | null | undefined) {
 		switch (reason) {
 			case 'required_format_mismatch':
-				return 'Format';
+				return m.reports_rejected_short_format();
 			case 'quality_profile_mismatch':
-				return 'Profile';
+				return m.reports_rejected_short_profile();
 			case 'delay_profile_pending':
-				return 'Delay';
+				return m.reports_rejected_short_delay();
 			default:
-				return 'Other';
+				return m.reports_rejected_reason_other();
 		}
 	}
 
@@ -570,7 +570,7 @@
 		if (ok) {
 			toasts.success(m.reports_rejected_bundleCopied());
 		} else {
-			toasts.error('Failed to copy');
+			toasts.error(m.common_failedToCopy());
 		}
 	}
 
@@ -611,16 +611,16 @@
 				records = records.filter((r) => !selectedIds.has(r.id));
 				total = Math.max(0, total - ids.length);
 				selectedIds = new Set();
-				toasts.success(`${ids.length} records resolved`);
+				toasts.success(m.reports_recordsResolved({ count: ids.length }));
 				refreshCounts();
 				if (tab === 'rejected-releases') loadRejectedStats();
 				else if (tab === 'import-failures') loadImportStats();
 				else if (tab === 'renaming-failures') loadRenamingStats();
 			} else {
-				toasts.error(result.error || 'Failed to resolve');
+				toasts.error(result.error || m.reports_failedToResolve());
 			}
 		} catch {
-			toasts.error('Failed to resolve');
+			toasts.error(m.reports_failedToResolve());
 		}
 	}
 
@@ -646,16 +646,16 @@
 				records = [];
 				total = 0;
 				selectedIds = new Set();
-				toasts.success(`${result.data.updated} records resolved`);
+				toasts.success(m.reports_recordsResolved({ count: result.data.updated }));
 				refreshCounts();
 				if (tab === 'rejected-releases') loadRejectedStats();
 				else if (tab === 'import-failures') loadImportStats();
 				else if (tab === 'renaming-failures') loadRenamingStats();
 			} else {
-				toasts.error(result.error || 'Failed to resolve all');
+				toasts.error(result.error || m.reports_failedToResolveAll());
 			}
 		} catch {
-			toasts.error('Failed to resolve all');
+			toasts.error(m.reports_failedToResolveAll());
 		} finally {
 			resolvingAll = false;
 			confirmResolveAllOpen = false;
@@ -675,16 +675,16 @@
 			if (result.success) {
 				records = records.filter((r) => r.id !== id);
 				total = Math.max(0, total - 1);
-				toasts.success('Record resolved');
+				toasts.success(m.reports_recordResolved());
 				refreshCounts();
 				if (tab === 'rejected-releases') loadRejectedStats();
 				else if (tab === 'import-failures') loadImportStats();
 				else if (tab === 'renaming-failures') loadRenamingStats();
 			} else {
-				toasts.error(result.error || 'Failed to resolve');
+				toasts.error(result.error || m.reports_failedToResolve());
 			}
 		} catch {
-			toasts.error('Failed to resolve');
+			toasts.error(m.reports_failedToResolve());
 		}
 	}
 
@@ -735,7 +735,7 @@
 		if (ok) {
 			toasts.success(m.reports_unmatched_bundleCopied());
 		} else {
-			toasts.error('Failed to copy');
+			toasts.error(m.common_failedToCopy());
 		}
 	}
 	async function copyImportBundle(record: Record<string, unknown>) {
@@ -754,7 +754,7 @@
 		};
 		const ok = await copyToClipboard(JSON.stringify(bundle, null, 2));
 		if (ok) toasts.success(m.reports_import_bundleCopied());
-		else toasts.error('Failed to copy');
+		else toasts.error(m.common_failedToCopy());
 	}
 
 	function exportRecords(format: 'csv' | 'json') {
@@ -794,8 +794,8 @@
 	async function copySelectedAsJson() {
 		const sel = records.filter((r) => selectedIds.has(r.id));
 		const ok = await copyToClipboard(JSON.stringify(sel, null, 2));
-		if (ok) toasts.success(`${sel.length} items copied`);
-		else toasts.error('Failed to copy');
+		if (ok) toasts.success(m.reports_itemsCopied({ count: sel.length }));
+		else toasts.error(m.common_failedToCopy());
 	}
 
 	function onSearchInput() {
@@ -817,10 +817,10 @@
 	function timeAgo(iso: string | null | undefined): string {
 		if (!iso) return '-';
 		const diff = Date.now() - new Date(iso).getTime();
-		if (diff < 60_000) return 'just now';
-		if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-		if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-		return `${Math.floor(diff / 86_400_000)}d ago`;
+		if (diff < 60_000) return m.reports_timeAgo_justNow();
+		if (diff < 3_600_000) return m.reports_timeAgo_minutes({ count: Math.floor(diff / 60_000) });
+		if (diff < 86_400_000) return m.reports_timeAgo_hours({ count: Math.floor(diff / 3_600_000) });
+		return m.reports_timeAgo_days({ count: Math.floor(diff / 86_400_000) });
 	}
 
 	function formatDate(iso: string | null | undefined) {
@@ -919,7 +919,7 @@
 		if (r.parsedYear) parts.push(`year=${r.parsedYear}`);
 		if (r.parsedSeason != null) parts.push(`season=${r.parsedSeason}`);
 		if (r.parsedEpisode != null) parts.push(`episode=${r.parsedEpisode}`);
-		return parts.length ? parts.join(', ') : 'none';
+		return parts.length ? parts.join(', ') : m.reports_unmatched_parsedTokensNone();
 	}
 
 	function shortCorr(id: string | null | undefined) {
@@ -1345,7 +1345,9 @@
 																				>· tmdb:{c.tmdbId}</span
 																			>
 																			{#if i === 0}
-																				<span class="badge badge-xs badge-primary">top</span>
+																				<span class="badge badge-xs badge-primary"
+																					>{m.reports_unmatched_topBadge()}</span
+																				>
 																			{/if}
 																		</div>
 																		<span class="shrink-0 font-mono text-sm font-bold tabular-nums"
@@ -1387,7 +1389,9 @@
 														<span class="text-base-content/70">{parsedTokens(record)}</span>
 														{#if record.ambiguityMargin != null}
 															<span class="text-base-content/40">
-																· margin {Number(record.ambiguityMargin).toFixed(2)}</span
+																· {m.reports_unmatched_margin({
+																	value: Number(record.ambiguityMargin).toFixed(2)
+																})}</span
 															>
 														{/if}
 													</div>
@@ -1398,7 +1402,7 @@
 													<h4
 														class="text-[10px] font-bold tracking-widest text-base-content/50 uppercase"
 													>
-														File Details
+														{m.reports_section_fileDetails()}
 													</h4>
 													<!-- Details table -->
 													<div
@@ -1481,20 +1485,24 @@
 																)}
 																class="btn gap-1.5 border border-base-content/15 bg-base-100 btn-xs hover:bg-base-200"
 																onclick={(e) => e.stopPropagation()}
-																title="View logs for correlation ID {record.correlationId}"
+																title={m.reports_viewLogsForCorrelation({
+																	id: String(record.correlationId)
+																})}
 															>
 																<ExternalLink class="h-3 w-3" />
-																View trace ({shortCorr(String(record.correlationId))})
+																{m.reports_viewTraceWithId({
+																	id: shortCorr(String(record.correlationId))
+																})}
 															</a>
 														{:else}
 															<button
 																class="btn cursor-not-allowed gap-1.5 border border-base-content/10 bg-base-100 text-base-content/30 btn-xs"
 																disabled
-																title="No trace available - this record was not correlated to a log session"
+																title={m.reports_noTrace()}
 																onclick={(e) => e.stopPropagation()}
 															>
 																<ExternalLink class="h-3 w-3" />
-																View trace
+																{m.reports_viewTrace()}
 															</button>
 														{/if}
 														<button
@@ -1654,7 +1662,9 @@
 						{m.reports_rejected_stat_delayPending()}
 					</p>
 					<p class="text-3xl font-bold text-info">{rejectedStats.delayPending}</p>
-					<p class="text-[10px] leading-tight text-base-content/40">held by delay profile</p>
+					<p class="text-[10px] leading-tight text-base-content/40">
+						{m.reports_rejected_stat_delayPending_sub()}
+					</p>
 				</button>
 			</div>
 		{/if}
@@ -1751,8 +1761,8 @@
 							onclick={() => {
 								const sel = records.filter((r) => selectedIds.has(r.id));
 								void copyToClipboard(JSON.stringify(sel, null, 2)).then((ok) => {
-									if (ok) toasts.success(`${sel.length} items copied`);
-									else toasts.error('Failed to copy');
+									if (ok) toasts.success(m.reports_itemsCopied({ count: sel.length }));
+									else toasts.error(m.common_failedToCopy());
 								});
 							}}
 						>
@@ -2030,7 +2040,7 @@
 													<h4
 														class="text-[10px] font-bold tracking-widest text-base-content/50 uppercase"
 													>
-														Release Details
+														{m.reports_section_releaseDetails()}
 													</h4>
 													<div
 														class="overflow-hidden rounded-lg border border-base-content/12 bg-base-100 shadow-sm"
@@ -2131,10 +2141,14 @@
 																)}
 																class="btn gap-1.5 border border-base-content/15 bg-base-100 btn-xs hover:bg-base-200"
 																onclick={(e) => e.stopPropagation()}
-																title="View logs for correlation ID {record.correlationId}"
+																title={m.reports_viewLogsForCorrelation({
+																	id: String(record.correlationId)
+																})}
 															>
 																<ExternalLink class="h-3 w-3" />
-																View trace ({shortCorr(String(record.correlationId))})
+																{m.reports_viewTraceWithId({
+																	id: shortCorr(String(record.correlationId))
+																})}
 															</a>
 														{:else}
 															<button
@@ -2143,7 +2157,7 @@
 																onclick={(e) => e.stopPropagation()}
 															>
 																<ExternalLink class="h-3 w-3" />
-																View trace
+																{m.reports_viewTrace()}
 															</button>
 														{/if}
 														<button
@@ -2347,9 +2361,9 @@
 					{#if lastRefreshed}
 						<span
 							class="hidden text-xs text-base-content/30 sm:inline"
-							title="Auto-refreshes every 60s"
+							title={m.reports_autoRefreshes()}
 						>
-							· refreshed {timeAgo(lastRefreshed.toISOString())}
+							· {m.reports_refreshedAgo({ time: timeAgo(lastRefreshed.toISOString()) })}
 						</span>
 					{/if}
 				</div>
@@ -2364,8 +2378,8 @@
 							onclick={() => {
 								const sel = records.filter((r) => selectedIds.has(r.id));
 								void copyToClipboard(JSON.stringify(sel, null, 2)).then((ok) => {
-									if (ok) toasts.success(`${sel.length} items copied`);
-									else toasts.error('Failed to copy');
+									if (ok) toasts.success(m.reports_itemsCopied({ count: sel.length }));
+									else toasts.error(m.common_failedToCopy());
 								});
 							}}
 						>
@@ -2625,7 +2639,7 @@
 													<h4
 														class="text-[10px] font-bold tracking-widest text-base-content/50 uppercase"
 													>
-														Import Details
+														{m.reports_section_importDetails()}
 													</h4>
 													<div
 														class="overflow-hidden rounded-lg border border-base-content/12 bg-base-100 shadow-sm"
@@ -2720,7 +2734,9 @@
 																onclick={(e) => e.stopPropagation()}
 															>
 																<ExternalLink class="h-3 w-3" />
-																View trace ({shortCorr(String(record.correlationId))})
+																{m.reports_viewTraceWithId({
+																	id: shortCorr(String(record.correlationId))
+																})}
 															</a>
 														{:else}
 															<button
@@ -2729,7 +2745,7 @@
 																onclick={(e) => e.stopPropagation()}
 															>
 																<ExternalLink class="h-3 w-3" />
-																View trace
+																{m.reports_viewTrace()}
 															</button>
 														{/if}
 														<button
@@ -2952,8 +2968,8 @@
 							onclick={() => {
 								const sel = records.filter((r) => selectedIds.has(r.id));
 								void copyToClipboard(JSON.stringify(sel, null, 2)).then((ok) => {
-									if (ok) toasts.success(`${sel.length} items copied`);
-									else toasts.error('Failed to copy');
+									if (ok) toasts.success(m.reports_itemsCopied({ count: sel.length }));
+									else toasts.error(m.common_failedToCopy());
 								});
 							}}
 						>
@@ -3257,9 +3273,10 @@
 																)}
 																class="btn gap-1.5 border border-base-content/15 bg-base-100 btn-xs hover:bg-base-200"
 																onclick={(e) => e.stopPropagation()}
-																><ExternalLink class="h-3 w-3" /> View trace ({shortCorr(
-																	String(record.correlationId)
-																)})</a
+																><ExternalLink class="h-3 w-3" />
+																{m.reports_viewTraceWithId({
+																	id: shortCorr(String(record.correlationId))
+																})}</a
 															>
 														{/if}
 														<button

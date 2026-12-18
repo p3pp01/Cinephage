@@ -37,12 +37,12 @@
 
 	// Live-computed "time ago" string that updates every second
 	const liveTimeAgo = $derived.by(() => {
-		if (!task.lastRunTime) return 'Never';
+		if (!task.lastRunTime) return m.settings_tasks_never();
 		const date = new Date(task.lastRunTime).getTime();
 		const diffMs = now - date;
-		if (diffMs < 0) return 'Just now';
-		if (diffMs < 60000) return 'Just now';
-		return `${formatDuration(diffMs)} ago`;
+		if (diffMs < 0) return m.settings_tasks_justNow();
+		if (diffMs < 60000) return m.settings_tasks_justNow();
+		return m.settings_tasks_timeAgo({ duration: formatDuration(diffMs) });
 	});
 
 	// Live-computed "time until" string that updates every second
@@ -50,8 +50,8 @@
 		if (!task.nextRunTime) return '-';
 		const date = new Date(task.nextRunTime).getTime();
 		const diffMs = date - now;
-		if (diffMs <= 0) return 'Overdue';
-		return `in ${formatDuration(diffMs)}`;
+		if (diffMs <= 0) return m.settings_tasks_overdue();
+		return m.settings_tasks_timeUntil({ duration: formatDuration(diffMs) });
 	});
 
 	// Whether the next run is overdue
@@ -74,7 +74,7 @@
 		try {
 			await onRunTask(task.id);
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Task failed');
+			toasts.error(error instanceof Error ? error.message : m.settings_tasks_taskFailedGeneric());
 		}
 	}
 
@@ -84,7 +84,7 @@
 		try {
 			await onCancelTask(task.id);
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Failed to cancel task');
+			toasts.error(error instanceof Error ? error.message : m.settings_tasks_failedToCancelTask());
 		}
 	}
 
@@ -115,7 +115,7 @@
 					{m.task_row_running()}
 				</span>
 			{:else if lastRunStatus === 'completed'}
-				<span class="badge badge-sm badge-success">OK</span>
+				<span class="badge badge-sm badge-success">{m.settings_tasks_ok()}</span>
 			{:else if lastRunStatus === 'failed'}
 				<span class="badge badge-sm badge-error">{m.task_row_failed()}</span>
 			{/if}
