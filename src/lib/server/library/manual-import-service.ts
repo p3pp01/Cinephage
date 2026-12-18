@@ -50,6 +50,15 @@ import {
 	resolveTvEpisodeIdentifier
 } from '#lib/server/library/tv-episode-resolver.js';
 
+/** One file an import placed in the library, and what is left to do with its source. */
+interface ManualImportTransfer {
+	sourcePath: string;
+	destinationPath: string;
+	transferMode: string;
+	/** A "move" whose source is deleted only after the import is committed. */
+	deleteSourceAfterCommit: boolean;
+}
+
 interface SourceMediaFile {
 	path: string;
 	size: number;
@@ -641,148 +650,153 @@ export class ManualImportService {
 
 		let rootFolder: typeof rootFolders.$inferSelect;
 		const importedPaths: string[] = [];
+		const transfers: ManualImportTransfer[] = [];
 		const unmatchedIds: string[] = [];
 		const episodeMapping: Record<string, { season: number; episode: number }> = {};
-		let primaryTransferMode: string | undefined;
 
-		if (request.mediaType === 'movie') {
-			const movieContext = await this.resolveMovieContext(request);
-			rootFolder = movieContext.rootFolder;
-			if (rootFolder.readOnly) {
-				throw new Error('Cannot import to read-only root folder');
-			}
-
-			const sourceFile = this.selectPrimarySourceFile(sourceFiles);
-			const sourceBaseName = getMediaParseStem(sourceFile.path);
-			const parsed = parseRelease(sourceBaseName);
-			const namingInfo = await this.buildMovieNamingInfo(
-				sourceFile.path,
-				parsed,
-				movieContext.namingInfoBase
-			);
-			const destinationPath = this.buildMovieDestinationPath(
-				rootFolder.path,
-				movieContext.folderName,
-				namingInfo,
-				extname(sourceFile.path)
-			);
-
-			const movieTransfer = await this.transferSourceFile(
-				sourceFile.path,
-				destinationPath,
-				rootFolder.preserveSymlinks ?? false,
-				request.importMode,
-				request.preferHardlink
-			);
-			primaryTransferMode ??= movieTransfer.transferMode;
-			const unmatchedId = await this.insertUnmatchedImportRecord({
-				destinationPath,
-				rootFolderId: rootFolder.id,
-				mediaType: 'movie',
-				parsedTitle: parsed.cleanTitle || sourceBaseName,
-				parsedYear: parsed.year,
-				tmdbId: request.tmdbId
-			});
-			importedPaths.push(destinationPath);
-			unmatchedIds.push(unmatchedId);
-		} else {
-			const tvContext = await this.resolveTvContext(request);
-			rootFolder = tvContext.rootFolder;
-			if (rootFolder.readOnly) {
-				throw new Error('Cannot import to read-only root folder');
-			}
-
-			const episodeMetaCache = new Map<
-				number,
-				Map<number, { title?: string; absoluteNumber?: number; airDate?: string }>
-			>();
-			const tvFiles = this.selectTvSourceFiles(sourceFiles);
-			const destinationSet = new Set<string>();
-
-			for (const sourceFile of tvFiles) {
-				const sourceBaseName = getMediaParseStem(sourceFile.path);
-				const parsed = parseRelease(sourceBaseName);
-				const fileMapping = this.resolveTvEpisodeMapping(
-					parsed,
-					request,
-					tvFiles.length,
-					sourceFile.path
-				);
-
-				if (!fileMapping) {
-					throw new Error(
-						`Could not determine season/episode for "${basename(sourceFile.path)}". Add season/episode tags to the filename or import one file at a time with manual overrides.`
-					);
+		// Everything from the first transfer to the library match is one unit:
+		// if any step fails, the placed files and unmatched rows are removed.
+		// Sources are never deleted before the match succeeds.
+		try {
+			if (request.mediaType === 'movie') {
+				const movieContext = await this.resolveMovieContext(request);
+				rootFolder = movieContext.rootFolder;
+				if (rootFolder.readOnly) {
+					throw new Error('Cannot import to read-only root folder');
 				}
 
-				const primaryEpisodeNumber = fileMapping.episodeNumbers[0];
-				const episodeMeta = await this.getEpisodeMetaCached(
-					request.tmdbId,
-					fileMapping.seasonNumber,
-					primaryEpisodeNumber,
-					episodeMetaCache,
-					tvContext.existingSeriesDbId,
-					tvContext.tmdbSeriesSeasons
-				);
-				const namingInfo = await this.buildEpisodeNamingInfo(
+				const sourceFile = this.selectPrimarySourceFile(sourceFiles);
+				const sourceBaseName = getMediaParseStem(sourceFile.path);
+				const parsed = parseRelease(sourceBaseName);
+				const namingInfo = await this.buildMovieNamingInfo(
 					sourceFile.path,
 					parsed,
-					tvContext.namingInfoBase,
-					fileMapping.seasonNumber,
-					fileMapping.episodeNumbers,
-					episodeMeta.title,
-					episodeMeta.absoluteNumber,
-					episodeMeta.airDate
+					movieContext.namingInfoBase
 				);
-				const destinationPath = this.buildEpisodeDestinationPath(
+				const destinationPath = this.buildMovieDestinationPath(
 					rootFolder.path,
-					tvContext.seriesFolderName,
-					tvContext.useSeasonFolders,
-					fileMapping.seasonNumber,
+					movieContext.folderName,
 					namingInfo,
 					extname(sourceFile.path)
 				);
 
-				if (destinationSet.has(destinationPath)) {
-					throw new Error(
-						`Import naming collision detected for "${basename(sourceFile.path)}". Multiple files resolved to the same destination path.`
-					);
-				}
-				destinationSet.add(destinationPath);
-
-				const episodeTransfer = await this.transferSourceFile(
-					sourceFile.path,
-					destinationPath,
-					rootFolder.preserveSymlinks ?? false,
-					request.importMode,
-					request.preferHardlink
+				transfers.push(
+					await this.transferSourceFile(
+						sourceFile.path,
+						destinationPath,
+						rootFolder.preserveSymlinks ?? false,
+						request.importMode,
+						request.preferHardlink
+					)
 				);
-				primaryTransferMode ??= episodeTransfer.transferMode;
 				const unmatchedId = await this.insertUnmatchedImportRecord({
 					destinationPath,
 					rootFolderId: rootFolder.id,
-					mediaType: 'tv',
+					mediaType: 'movie',
 					parsedTitle: parsed.cleanTitle || sourceBaseName,
 					parsedYear: parsed.year,
-					parsedSeason: fileMapping.seasonNumber,
-					parsedEpisode: primaryEpisodeNumber,
 					tmdbId: request.tmdbId
 				});
-
 				importedPaths.push(destinationPath);
 				unmatchedIds.push(unmatchedId);
-				episodeMapping[unmatchedId] = {
-					season: fileMapping.seasonNumber,
-					episode: primaryEpisodeNumber
-				};
+			} else {
+				const tvContext = await this.resolveTvContext(request);
+				rootFolder = tvContext.rootFolder;
+				if (rootFolder.readOnly) {
+					throw new Error('Cannot import to read-only root folder');
+				}
+
+				const episodeMetaCache = new Map<
+					number,
+					Map<number, { title?: string; absoluteNumber?: number; airDate?: string }>
+				>();
+				const tvFiles = this.selectTvSourceFiles(sourceFiles);
+				const destinationSet = new Set<string>();
+
+				for (const sourceFile of tvFiles) {
+					const sourceBaseName = getMediaParseStem(sourceFile.path);
+					const parsed = parseRelease(sourceBaseName);
+					const fileMapping = this.resolveTvEpisodeMapping(
+						parsed,
+						request,
+						tvFiles.length,
+						sourceFile.path
+					);
+
+					if (!fileMapping) {
+						throw new Error(
+							`Could not determine season/episode for "${basename(sourceFile.path)}". Add season/episode tags to the filename or import one file at a time with manual overrides.`
+						);
+					}
+
+					const primaryEpisodeNumber = fileMapping.episodeNumbers[0];
+					const episodeMeta = await this.getEpisodeMetaCached(
+						request.tmdbId,
+						fileMapping.seasonNumber,
+						primaryEpisodeNumber,
+						episodeMetaCache,
+						tvContext.existingSeriesDbId,
+						tvContext.tmdbSeriesSeasons
+					);
+					const namingInfo = await this.buildEpisodeNamingInfo(
+						sourceFile.path,
+						parsed,
+						tvContext.namingInfoBase,
+						fileMapping.seasonNumber,
+						fileMapping.episodeNumbers,
+						episodeMeta.title,
+						episodeMeta.absoluteNumber,
+						episodeMeta.airDate
+					);
+					const destinationPath = this.buildEpisodeDestinationPath(
+						rootFolder.path,
+						tvContext.seriesFolderName,
+						tvContext.useSeasonFolders,
+						fileMapping.seasonNumber,
+						namingInfo,
+						extname(sourceFile.path)
+					);
+
+					if (destinationSet.has(destinationPath)) {
+						throw new Error(
+							`Import naming collision detected for "${basename(sourceFile.path)}". Multiple files resolved to the same destination path.`
+						);
+					}
+					destinationSet.add(destinationPath);
+
+					transfers.push(
+						await this.transferSourceFile(
+							sourceFile.path,
+							destinationPath,
+							rootFolder.preserveSymlinks ?? false,
+							request.importMode,
+							request.preferHardlink
+						)
+					);
+					const unmatchedId = await this.insertUnmatchedImportRecord({
+						destinationPath,
+						rootFolderId: rootFolder.id,
+						mediaType: 'tv',
+						parsedTitle: parsed.cleanTitle || sourceBaseName,
+						parsedYear: parsed.year,
+						parsedSeason: fileMapping.seasonNumber,
+						parsedEpisode: primaryEpisodeNumber,
+						tmdbId: request.tmdbId
+					});
+
+					importedPaths.push(destinationPath);
+					unmatchedIds.push(unmatchedId);
+					episodeMapping[unmatchedId] = {
+						season: fileMapping.seasonNumber,
+						episode: primaryEpisodeNumber
+					};
+				}
 			}
-		}
 
-		if (unmatchedIds.length === 0) {
-			throw new Error('No files were queued for import');
-		}
+			if (unmatchedIds.length === 0) {
+				throw new Error('No files were queued for import');
+			}
 
-		try {
 			const matchResult = await unmatchedFileService.matchFiles({
 				fileIds: unmatchedIds,
 				tmdbId: request.tmdbId,
@@ -806,12 +820,13 @@ export class ManualImportService {
 					.where(eq(unmatchedFiles.id, unmatchedId))
 					.catch(() => undefined);
 			}
-			for (const importedPath of importedPaths) {
-				await unlink(importedPath).catch(() => undefined);
-			}
+			await this.removePlacedFiles(transfers);
 
 			throw error;
 		}
+
+		await this.deleteMovedSources(transfers);
+		const primaryTransferMode = transfers[0]?.transferMode;
 
 		if (request.mediaType === 'movie') {
 			const [movie] = await db
@@ -1588,18 +1603,16 @@ export class ManualImportService {
 		preserveSymlinks: boolean,
 		importModeOverride?: 'move' | 'copy' | 'symlink',
 		preferHardlinkOverride?: boolean
-	): Promise<{ transferMode: string }> {
+	): Promise<ManualImportTransfer> {
 		await ensureDirectory(dirname(destinationPath));
 
 		const settings = await getFileManagementSettings();
 		const effectiveMode = importModeOverride ?? settings.importMode;
-		const canMoveFiles = effectiveMode === 'move';
-		const importMode =
-			effectiveMode === 'symlink'
-				? ImportMode.Symlink
-				: canMoveFiles
-					? ImportMode.Auto
-					: ImportMode.HardlinkOrCopy;
+		// A "move" is a hardlink or copy here; the source is deleted only once the
+		// import is committed (see deleteMovedSources), so a failure afterwards
+		// can roll back without losing the file.
+		const isMove = effectiveMode === 'move';
+		const importMode = effectiveMode === 'symlink' ? ImportMode.Symlink : ImportMode.HardlinkOrCopy;
 
 		if (settings.minimumFreeSpaceGb > 0) {
 			const destDir = dirname(destinationPath);
@@ -1613,7 +1626,7 @@ export class ManualImportService {
 
 		const transferResult = await transferFileWithMode(sourcePath, destinationPath, {
 			importMode,
-			canMoveFiles,
+			canMoveFiles: false,
 			preserveSymlinks,
 			preferHardlink: preferHardlinkOverride ?? settings.preferHardlink,
 			permissions: {
@@ -1629,21 +1642,67 @@ export class ManualImportService {
 		const action =
 			transferResult.mode === 'hardlink'
 				? 'Hardlinked'
-				: transferResult.mode === 'move'
-					? 'Moved'
-					: transferResult.mode === 'symlink'
-						? 'Symlinked'
+				: transferResult.mode === 'symlink'
+					? 'Symlinked'
+					: transferResult.mode === 'skip-duplicate'
+						? 'Already in place'
 						: 'Copied';
 		logger.info(
 			{ source: basename(sourcePath), dest: basename(destinationPath), mode: transferResult.mode },
 			`[ManualImport] ${action}: ${basename(sourcePath)}`
 		);
 
-		if (settings.deleteEmptyFolders && transferResult.mode === 'move') {
-			await removeEmptyDirectories(dirname(sourcePath), resolve(dirname(sourcePath), '..'));
-		}
+		return {
+			sourcePath,
+			destinationPath,
+			transferMode: transferResult.mode,
+			deleteSourceAfterCommit:
+				isMove && (transferResult.mode === 'hardlink' || transferResult.mode === 'copy')
+		};
+	}
 
-		return { transferMode: transferResult.mode };
+	/**
+	 * Roll back the files an import placed: only destinations that are separate
+	 * from their source. A skip-duplicate destination IS the source, so
+	 * deleting it would delete the only copy.
+	 */
+	private async removePlacedFiles(transfers: ManualImportTransfer[]): Promise<void> {
+		for (const transfer of transfers) {
+			if (transfer.transferMode === 'skip-duplicate') continue;
+			await unlink(transfer.destinationPath).catch(() => undefined);
+		}
+	}
+
+	/**
+	 * Finish a "move" once the import is committed: delete each source that was
+	 * hardlinked or copied into the library, then (when enabled) its emptied
+	 * folder. A source that can't be deleted is only logged - the file is
+	 * already safely in the library.
+	 */
+	private async deleteMovedSources(transfers: ManualImportTransfer[]): Promise<void> {
+		const settings = await getFileManagementSettings();
+		const emptiedDirs = new Set<string>();
+		for (const transfer of transfers) {
+			if (!transfer.deleteSourceAfterCommit) continue;
+			try {
+				await unlink(transfer.sourcePath);
+				transfer.transferMode = 'move';
+				emptiedDirs.add(dirname(transfer.sourcePath));
+				logger.info(
+					{ source: basename(transfer.sourcePath) },
+					`[ManualImport] Moved: ${basename(transfer.sourcePath)}`
+				);
+			} catch (error) {
+				logger.warn(
+					{ source: transfer.sourcePath, error: (error as Error).message },
+					'[ManualImport] Imported, but could not delete the source file (non-fatal)'
+				);
+			}
+		}
+		if (!settings.deleteEmptyFolders) return;
+		for (const dir of emptiedDirs) {
+			await removeEmptyDirectories(dir, resolve(dir, '..'));
+		}
 	}
 
 	private async insertUnmatchedImportRecord(input: {
