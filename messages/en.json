@@ -6931,5 +6931,11 @@
 	"settings_languages_profiles_satisfiedByAudioAdd": "Add audio language",
 	"settings_languages_profiles_satisfiedByAudioRemove": "Remove {language}",
 	"settings_languages_profiles_satisfiedByAudioSummary": "not needed with {languages} audio",
-	"settings_languages_profiles_satisfiedByAudioHelp": "A requirement with audio languages set counts as met when the file's measured audio (ffprobe) has one of them. Files not measured yet still need the subtitles."
+	"settings_languages_profiles_satisfiedByAudioHelp": "A requirement with audio languages set counts as met when the file's measured audio (ffprobe) has one of them. Files not measured yet still need the subtitles.",
+	"settings_languages_profiles_upgradeAudioUntil": "Upgrade audio until",
+	"settings_languages_profiles_upgradeAudioNever": "Never",
+	"settings_languages_profiles_upgradeAudioUntilHint": "Files whose measured audio ranks below this language can be replaced by a release in this language, or one ranked above it, even without a better score. A release in another language below it never replaces them.",
+	"settings_languages_profiles_upgradeAudioAllowLowerQuality": "Accept lower quality for the language",
+	"settings_languages_profiles_upgradeAudioAllowLowerQualityHint": "A release in the target language may replace a better-quality file, as long as the quality profile accepts it. When off, it must be at least as good as the current file.",
+	"settings_languages_profiles_upgradeAudioSummary": "Audio upgrades until {language}"
 }

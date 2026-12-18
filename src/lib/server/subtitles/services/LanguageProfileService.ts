@@ -126,7 +126,7 @@ export function parseAudioPreference(value: unknown, profileId: string): AudioPr
 	}
 
 	const raw = parsed as Partial<AudioPreference>;
-	return {
+	const audio: AudioPreference = {
 		preferOriginal: typeof raw.preferOriginal === 'boolean' ? raw.preferOriginal : true,
 		languages: Array.isArray(raw.languages)
 			? raw.languages.filter((tag): tag is string => typeof tag === 'string' && tag.trim() !== '')
@@ -134,6 +134,12 @@ export function parseAudioPreference(value: unknown, profileId: string): AudioPr
 		mode: raw.mode === 'require' ? 'require' : 'prefer',
 		requireAll: raw.requireAll === true
 	};
+	// Only set keys are kept, so profiles without an upgrade target read back unchanged.
+	if (typeof raw.upgradeUntil === 'string' && audio.languages.includes(raw.upgradeUntil)) {
+		audio.upgradeUntil = raw.upgradeUntil;
+		if (raw.upgradeAllowLowerQuality === true) audio.upgradeAllowLowerQuality = true;
+	}
+	return audio;
 }
 
 /**

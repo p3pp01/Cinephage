@@ -80,6 +80,15 @@ export interface EffectiveAudioPreference {
 	 * snapshots stored before the field existed, so compare with `=== true`.
 	 */
 	requireAll?: boolean;
+	/**
+	 * Canonical audio language to keep upgrading toward (the profile's
+	 * `upgradeUntil`, with `original` resolved). Absent when the profile never
+	 * upgrades audio or the target cannot be resolved (unknown original).
+	 * Acquisition-only: not part of `audioPreferencesEqual`.
+	 */
+	upgradeTarget?: string;
+	/** A language upgrade may lower the quality (only set with `upgradeTarget`). */
+	upgradeAllowLowerQuality?: boolean;
 }
 
 /**

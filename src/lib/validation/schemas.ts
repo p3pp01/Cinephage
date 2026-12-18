@@ -936,17 +936,25 @@ export const subtitleRequirementSchema = z.object({
 const audioLanguageEntrySchema = z.union([z.literal(ORIGINAL_AUDIO_LANGUAGE), languageTagSchema]);
 
 /** Combined profile audio preferences. */
-export const audioPreferenceSchema = z.object({
-	preferOriginal: z.boolean().default(true),
-	languages: z
-		.array(audioLanguageEntrySchema)
-		.default([])
-		.refine((tags) => tags.filter((tag) => tag === ORIGINAL_AUDIO_LANGUAGE).length <= 1, {
-			message: 'The original language can appear only once'
-		}),
-	mode: z.enum(['prefer', 'require']).default('prefer'),
-	requireAll: z.boolean().default(false)
-});
+export const audioPreferenceSchema = z
+	.object({
+		preferOriginal: z.boolean().default(true),
+		languages: z
+			.array(audioLanguageEntrySchema)
+			.default([])
+			.refine((tags) => tags.filter((tag) => tag === ORIGINAL_AUDIO_LANGUAGE).length <= 1, {
+				message: 'The original language can appear only once'
+			}),
+		mode: z.enum(['prefer', 'require']).default('prefer'),
+		requireAll: z.boolean().default(false),
+		// No defaults: absent keeps stored profiles (and their API shape) as they were.
+		upgradeUntil: audioLanguageEntrySchema.nullable().optional(),
+		upgradeAllowLowerQuality: z.boolean().optional()
+	})
+	.refine((audio) => audio.upgradeUntil == null || audio.languages.includes(audio.upgradeUntil), {
+		message: 'The audio upgrade target must be one of the listed languages',
+		path: ['upgradeUntil']
+	});
 
 const languageProfileV2BaseSchema = z.object({
 	name: z.string().min(1, 'Name is required').max(60, 'Name must be 60 characters or less'),

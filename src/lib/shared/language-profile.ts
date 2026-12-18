@@ -62,6 +62,20 @@ export interface AudioPreference {
 	 * profiles saved before the field existed keep their current meaning.
 	 */
 	requireAll?: boolean;
+	/**
+	 * Keep looking for a better audio language up to this entry of `languages`
+	 * (a tag or `ORIGINAL_AUDIO_LANGUAGE`): a file whose probed audio ranks
+	 * below it stays upgradeable, and only a release that reaches it counts as
+	 * a language upgrade. Absent or null means never (the default).
+	 */
+	upgradeUntil?: string | null;
+	/**
+	 * Accept a release of lower quality when it brings the audio up to
+	 * `upgradeUntil`. Off by default: the language upgrade must then be at
+	 * least as good as the current file. A resolution downgrade still follows
+	 * the quality profile's "prevent downgrades" rule.
+	 */
+	upgradeAllowLowerQuality?: boolean;
 }
 
 export interface SubtitleRequirement {

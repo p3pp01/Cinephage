@@ -33,7 +33,10 @@ import {
  * then `preferOriginal` is off: the list alone says where the original ranks.
  */
 export function materializeAudioPreference(
-	audio: Pick<AudioPreference, 'preferOriginal' | 'languages' | 'mode' | 'requireAll'> | null,
+	audio:
+		| (Pick<AudioPreference, 'preferOriginal' | 'languages' | 'mode' | 'requireAll'> &
+				Partial<Pick<AudioPreference, 'upgradeUntil' | 'upgradeAllowLowerQuality'>>)
+		| null,
 	originalLanguage: string | null | undefined
 ): EffectiveAudioPreference {
 	const base = audio ?? {
@@ -57,13 +60,28 @@ export function materializeAudioPreference(
 			return true;
 		});
 
-	return {
+	const preference: EffectiveAudioPreference = {
 		preferOriginal: listsOriginal ? false : base.preferOriginal,
 		languages,
 		originalLanguage: rawOriginal ? normalizeLanguageCode(rawOriginal) : null,
 		mode: base.mode ?? 'prefer',
 		requireAll: base.requireAll === true
 	};
+
+	// The upgrade target resolves like a list entry; an unknown original
+	// language (or a target no longer listed) means no audio upgrades.
+	const upgradeUntil = 'upgradeUntil' in base ? base.upgradeUntil : null;
+	if (typeof upgradeUntil === 'string' && base.languages.includes(upgradeUntil)) {
+		const [target] = expandOriginalAudioLanguage([upgradeUntil], rawOriginal);
+		const canonical = target ? normalizeLanguageCode(target) : '';
+		if (canonical !== '' && languages.includes(canonical)) {
+			preference.upgradeTarget = canonical;
+			if ('upgradeAllowLowerQuality' in base && base.upgradeAllowLowerQuality === true) {
+				preference.upgradeAllowLowerQuality = true;
+			}
+		}
+	}
+	return preference;
 }
 
 /**
@@ -108,6 +126,11 @@ export async function resolveAudioPreferenceForItem(
 			profile?.audio ?? null,
 			mediaRow.originalLanguage
 		);
+		// "Allow upgrades" off on the language profile turns audio upgrades off too.
+		if (profile?.upgradesAllowed === false) {
+			delete preference.upgradeTarget;
+			delete preference.upgradeAllowLowerQuality;
+		}
 
 		if (!audioPreferencesEqual(preference, DEFAULT_EFFECTIVE_AUDIO_PREFERENCE)) {
 			logger.debug(
