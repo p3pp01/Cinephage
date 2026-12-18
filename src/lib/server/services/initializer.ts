@@ -3,6 +3,7 @@ import { building } from '$app/env';
 import { createChildLogger, registerServerLogSinks } from '#lib/logging/index.js';
 import { getLibraryScheduler } from '#lib/server/library/library-scheduler.js';
 import { libraryJobWorker, LibraryJobWorker } from '#lib/server/library/jobs/LibraryJobWorker.js';
+import { getSearchJobWorker } from '#lib/server/search-jobs/SearchJobWorker.js';
 import { isFFprobeAvailable, getFFprobeVersion } from '#lib/server/library/ffprobe.js';
 import { getDownloadMonitor } from '#lib/server/downloadClients/monitoring/index.js';
 import { getImportService } from '#lib/server/downloadClients/import/ImportService.js';
@@ -130,6 +131,9 @@ async function initializeServices(): Promise<void> {
 					})
 				);
 			}
+
+			// Persistent search-on-add queue (library adds, requests, smart lists).
+			serviceManager.register(getSearchJobWorker());
 
 			await getLibraryScheduler().initialize();
 			logger.info('Library scheduler initialized');

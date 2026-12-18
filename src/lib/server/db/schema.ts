@@ -1304,6 +1304,67 @@ export const libraryJobItems = sqliteTable(
 );
 
 /**
+ * Persistent queue of the searches started when a title enters the library
+ * (library add, request approval, smart lists, bulk adds). A search waits here
+ * for a free slot instead of running unbounded, survives restarts, and is
+ * retried when every indexer was unreachable.
+ *
+ * The unique dedupe index covers only `queued`: one search per title may run
+ * while one more waits, so scope added during a running search (new seasons
+ * from a request) still gets searched.
+ */
+export const searchJobs = sqliteTable(
+	'search_jobs',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => randomUUID()),
+		movieId: text('movie_id').references(() => movies.id, { onDelete: 'cascade' }),
+		seriesId: text('series_id').references(() => series.id, { onDelete: 'cascade' }),
+		/** library_add | request | bulk_add | smart_list | redownload */
+		source: text('source').notNull(),
+		requestId: text('request_id').references(() => requests.id, { onDelete: 'set null' }),
+		priority: integer('priority').notNull().default(0),
+		/** queued | running | completed | cancelled | needs_attention */
+		status: text('status').notNull().default('queued'),
+		attempt: integer('attempt').notNull().default(0),
+		maxAttempts: integer('max_attempts').notNull().default(5),
+		nextAttemptAt: text('next_attempt_at'),
+		cancelRequested: integer('cancel_requested', { mode: 'boolean' }).notNull().default(false),
+		/** grabbed | no_results | error | outage | cancelled */
+		lastOutcome: text('last_outcome'),
+		lastError: text('last_error'),
+		result: text('result', { mode: 'json' }).$type<{
+			searched: number;
+			found: number;
+			grabbed: number;
+		}>(),
+		dedupeKey: text('dedupe_key').notNull(),
+		createdAt: text('created_at')
+			.notNull()
+			.$defaultFn(() => new Date().toISOString()),
+		startedAt: text('started_at'),
+		completedAt: text('completed_at'),
+		updatedAt: text('updated_at')
+			.notNull()
+			.$defaultFn(() => new Date().toISOString())
+	},
+	(table) => [
+		index('idx_search_jobs_claim').on(
+			table.status,
+			table.priority,
+			table.nextAttemptAt,
+			table.createdAt
+		),
+		index('idx_search_jobs_movie').on(table.movieId),
+		index('idx_search_jobs_series').on(table.seriesId),
+		uniqueIndex('idx_search_jobs_queued_dedupe')
+			.on(table.dedupeKey)
+			.where(sql`${table.status} = 'queued'`)
+	]
+);
+
+/**
  * Library Settings - Configuration for library scanning
  */
 export const librarySettings = sqliteTable('library_settings', {

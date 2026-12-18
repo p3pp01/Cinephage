@@ -83,7 +83,8 @@ export const POST: RequestHandler = async (event) => {
 					monitorSpecials,
 					seasonFolder,
 					searchOnAdd: shouldSearch,
-					wantsSubtitles
+					wantsSubtitles,
+					searchOrigin: { source: 'bulk_add' }
 				});
 
 				if (addResult.outcome === 'exists') {

@@ -11,7 +11,8 @@ import {
 	validateRootFolder,
 	getAnimeSubtypeEnforcement,
 	getEffectiveScoringProfileId,
-	triggerSeriesSearch
+	triggerSeriesSearch,
+	type SearchOnAddOrigin
 } from '#lib/server/library/LibraryAddService.js';
 import { isLikelyAnimeMedia } from '#lib/shared/anime-classification.js';
 import { fetchAndStoreSeriesAlternateTitles } from '#lib/server/services/AlternateTitleService.js';
@@ -33,7 +34,10 @@ import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ module: 'SeriesAdd', logDomain: 'scans' });
 
-export type AddSeriesInput = AddSeriesRequest;
+export type AddSeriesInput = AddSeriesRequest & {
+	/** Where the search-on-add comes from (server callers only; not part of the HTTP body). */
+	searchOrigin?: SearchOnAddOrigin;
+};
 
 export type AddSeriesResult =
 	| {
@@ -328,7 +332,8 @@ export async function addSeriesToLibrary(input: AddSeriesInput): Promise<AddSeri
 		const searchResult = await triggerSeriesSearch({
 			seriesId: newSeries.id,
 			tmdbId,
-			title: tvDetails.name
+			title: tvDetails.name,
+			...input.searchOrigin
 		});
 		searchTriggered = searchResult.triggered;
 		searchWarning = searchResult.searchWarning;

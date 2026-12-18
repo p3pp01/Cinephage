@@ -1016,7 +1016,8 @@ export class SmartListService {
 						imdbId,
 						title: movieDetails.title,
 						year,
-						scoringProfileId
+						scoringProfileId,
+						source: 'smart_list'
 					});
 				}
 
@@ -1134,7 +1135,8 @@ export class SmartListService {
 					await triggerSeriesSearch({
 						seriesId: newSeries.id,
 						tmdbId: item.tmdbId,
-						title: seriesDetails.name
+						title: seriesDetails.name,
+						source: 'smart_list'
 					});
 				}
 
@@ -1691,7 +1693,8 @@ export class SmartListService {
 						imdbId,
 						title: movieDetails.title,
 						year,
-						scoringProfileId
+						scoringProfileId,
+						source: 'smart_list'
 					});
 				}
 			} catch (error) {
@@ -1866,7 +1869,8 @@ export class SmartListService {
 					await triggerSeriesSearch({
 						seriesId: newSeries.id,
 						tmdbId: item.tmdbId,
-						title: seriesDetails.name
+						title: seriesDetails.name,
+						source: 'smart_list'
 					});
 				}
 			} catch (error) {

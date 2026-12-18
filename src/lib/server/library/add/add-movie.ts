@@ -14,7 +14,8 @@ import {
 	getEffectiveScoringProfileId,
 	fetchMovieDetails,
 	fetchMovieExternalIds,
-	triggerMovieSearch
+	triggerMovieSearch,
+	type SearchOnAddOrigin
 } from '#lib/server/library/LibraryAddService.js';
 import { isLikelyAnimeMedia } from '#lib/shared/anime-classification.js';
 import { fetchAndStoreMovieAlternateTitles } from '#lib/server/services/AlternateTitleService.js';
@@ -26,7 +27,10 @@ import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ module: 'MovieAdd', logDomain: 'scans' });
 
-export type AddMovieInput = AddMovieRequest;
+export type AddMovieInput = AddMovieRequest & {
+	/** Where the search-on-add comes from (server callers only; not part of the HTTP body). */
+	searchOrigin?: SearchOnAddOrigin;
+};
 
 export type AddMovieResult =
 	| {
@@ -180,7 +184,8 @@ export async function addMovieToLibrary(input: AddMovieInput): Promise<AddMovieR
 			imdbId,
 			title: movieDetails.title,
 			year,
-			scoringProfileId
+			scoringProfileId,
+			...input.searchOrigin
 		});
 		searchTriggered = searchResult.triggered;
 		searchWarning = searchResult.searchWarning;

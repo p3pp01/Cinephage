@@ -86,6 +86,7 @@ import { blocklistService } from '#lib/server/blocklist/BlocklistService.js';
 import { DANGEROUS_EXTENSIONS, EXECUTABLE_EXTENSIONS } from '#lib/config/constants.js';
 import { matchTitleContainment } from '#lib/server/releases/release-identity.js';
 import { resolveAllowedIndexerIds } from './profile-indexer-filter.js';
+import { currentSearchJobSignal } from '#lib/server/search-jobs/context.js';
 
 /** Options for search orchestration */
 export interface SearchOrchestratorOptions {
@@ -110,6 +111,12 @@ export interface SearchOrchestratorOptions {
 	 * allowedIndexerIds). Empty/null means all indexers.
 	 */
 	allowedIndexerIds?: string[] | null;
+	/**
+	 * Cancels the search: in-flight indexer requests are aborted and nothing
+	 * further is queried. Defaults to the signal of the queued search this
+	 * call runs in, if any.
+	 */
+	signal?: AbortSignal;
 }
 
 /** Enhanced search result with enriched releases */
@@ -153,19 +160,20 @@ export interface EnhancedSearchResult {
 type ResolvedSearchOptions = Required<
 	Omit<
 		SearchOrchestratorOptions,
-		'enrichment' | 'searchSource' | 'protocolFilter' | 'allowedIndexerIds'
+		'enrichment' | 'searchSource' | 'protocolFilter' | 'allowedIndexerIds' | 'signal'
 	>
 > & {
 	enrichment?: EnrichmentOptions;
 	searchSource?: 'interactive' | 'automatic';
 	protocolFilter?: string[];
 	allowedIndexerIds?: string[] | null;
+	signal?: AbortSignal;
 };
 
 const DEFAULT_OPTIONS: Required<
 	Omit<
 		SearchOrchestratorOptions,
-		'enrichment' | 'searchSource' | 'protocolFilter' | 'allowedIndexerIds'
+		'enrichment' | 'searchSource' | 'protocolFilter' | 'allowedIndexerIds' | 'signal'
 	>
 > = {
 	respectEnabled: true,
@@ -332,7 +340,11 @@ export class SearchOrchestrator {
 		options: SearchOrchestratorOptions = {}
 	): Promise<SearchResult> {
 		const startTime = Date.now();
-		const opts = { ...DEFAULT_OPTIONS, ...options };
+		const opts: ResolvedSearchOptions = {
+			...DEFAULT_OPTIONS,
+			...options,
+			signal: options.signal ?? currentSearchJobSignal()
+		};
 		const indexerResults: IndexerSearchResult[] = [];
 		const criteriaWithSource = opts.searchSource
 			? { ...criteria, searchSource: opts.searchSource }
@@ -402,7 +414,8 @@ export class SearchOrchestrator {
 				opts
 			);
 
-			if (opts.useCache && allReleases.length > 0) {
+			// A cancelled search may hold only the indexers that answered first.
+			if (opts.useCache && allReleases.length > 0 && !opts.signal?.aborted) {
 				this.cache.set(enrichedCriteria, [...allReleases], this.cacheExtra(opts));
 			}
 		}
@@ -480,7 +493,11 @@ export class SearchOrchestrator {
 		options: SearchOrchestratorOptions = {}
 	): Promise<EnhancedSearchResult> {
 		const startTime = Date.now();
-		const opts = { ...DEFAULT_OPTIONS, ...options };
+		const opts: ResolvedSearchOptions = {
+			...DEFAULT_OPTIONS,
+			...options,
+			signal: options.signal ?? currentSearchJobSignal()
+		};
 		const indexerResults: IndexerSearchResult[] = [];
 		const criteriaWithSource = opts.searchSource
 			? { ...criteria, searchSource: opts.searchSource }
@@ -571,7 +588,7 @@ export class SearchOrchestrator {
 				opts
 			);
 
-			if (interactiveCacheKey && allReleases.length > 0) {
+			if (interactiveCacheKey && allReleases.length > 0 && !opts.signal?.aborted) {
 				this.enhancedCache.set(interactiveCacheKey, {
 					releases: [...allReleases],
 					indexerResults: [...indexerResults],
@@ -1057,7 +1074,13 @@ export class SearchOrchestrator {
 
 		const allSettled = await Promise.allSettled(
 			indexers.map((indexer) =>
-				this.searchIndexer(indexer, criteria, options.timeout, options.useTieredSearch)
+				this.searchIndexer(
+					indexer,
+					criteria,
+					options.timeout,
+					options.useTieredSearch,
+					options.signal
+				)
 			)
 		);
 
@@ -1095,9 +1118,20 @@ export class SearchOrchestrator {
 		indexer: IIndexer,
 		criteria: SearchCriteria,
 		timeout: number,
-		useTieredSearch: boolean
+		useTieredSearch: boolean,
+		signal?: AbortSignal
 	): Promise<IndexerSearchResult> {
 		const startTime = Date.now();
+
+		if (signal?.aborted) {
+			return {
+				indexerId: indexer.id,
+				indexerName: indexer.name,
+				results: [],
+				searchTimeMs: 0,
+				error: 'Search aborted: cancelled'
+			};
+		}
 
 		try {
 			const limiter = this.rateLimitRegistry.get(indexer.id);
@@ -1146,17 +1180,24 @@ export class SearchOrchestrator {
 			// A per-search AbortController lets us cancel still-in-flight work (and close
 			// any headless browser it spawned) when the timeout wins the race, instead of
 			// leaving it running while the host slot is handed to the next search.
+			// The caller's signal (a cancelled queued search) aborts it the same way.
 			const abortController = new AbortController();
+			const onCallerAbort = () => abortController.abort();
+			signal?.addEventListener('abort', onCallerAbort, { once: true });
 			const searchCriteria: SearchCriteria = { ...criteria, signal: abortController.signal };
 
 			const searchPromise = useTieredSearch
 				? this.executeWithTiering(indexer, searchCriteria)
 				: this.executeSimple(indexer, searchCriteria);
 
-			const { releases, searchMethod } = await Promise.race([
+			const racers: Promise<{ releases: ReleaseResult[]; searchMethod: 'id' | 'text' }>[] = [
 				searchPromise,
 				this.createTimeoutPromise(timeout)
-			]).finally(() => {
+			];
+			if (signal) racers.push(this.createAbortPromise(signal));
+
+			const { releases, searchMethod } = await Promise.race(racers).finally(() => {
+				signal?.removeEventListener('abort', onCallerAbort);
 				abortController.abort();
 				this.hostConcurrencyLimiter.release(indexer.baseUrl);
 			});
@@ -1911,6 +1952,15 @@ export class SearchOrchestrator {
 		return new Promise((_, reject) =>
 			setTimeout(() => reject(new Error(`Search timeout after ${timeout}ms`)), timeout)
 		);
+	}
+
+	/** Rejects once the caller cancels the search. */
+	private createAbortPromise(signal: AbortSignal): Promise<never> {
+		return new Promise((_, reject) => {
+			const fail = () => reject(new Error('Search aborted: cancelled'));
+			if (signal.aborted) fail();
+			else signal.addEventListener('abort', fail, { once: true });
+		});
 	}
 
 	/** Delay for given milliseconds */

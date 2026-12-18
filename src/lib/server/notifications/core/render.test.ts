@@ -107,6 +107,26 @@ describe('search attention rendering', () => {
 		expect(rendered.title).toBe('Search needs attention: Film (2026)');
 		expect(rendered.body).toBe('Automatic search stopped after 5 failed downloads in a row');
 	});
+
+	it('titles a search on add that gave up with the media and its last error', () => {
+		const rendered = renderNotification({
+			event: 'search_attention',
+			media: { type: 'series', title: 'Show', year: 2025 },
+			attention: {
+				reason: 'retries_exhausted',
+				count: 5,
+				error: 'No indexer available: A (temporarily paused)'
+			},
+			summary: 'Search on add gave up after 5 attempts'
+		});
+
+		expect(rendered.title).toBe('Search needs attention: Show (2025)');
+		expect(rendered.body).toContain('Search on add gave up after 5 attempts');
+		expect(rendered.fields).toContainEqual({
+			name: 'Error',
+			value: 'No indexer available: A (temporarily paused)'
+		});
+	});
 });
 
 describe('task failure rendering', () => {

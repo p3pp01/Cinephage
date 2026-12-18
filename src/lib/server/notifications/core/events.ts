@@ -99,12 +99,12 @@ export interface NotificationDiskRef {
  * auto-search stopped after too many failed downloads.
  */
 export interface NotificationAttentionRef {
-	reason: 'indexer_outage' | 'failure_cap';
+	reason: 'indexer_outage' | 'failure_cap' | 'retries_exhausted';
 	/** Scheduled task the outage happened in, for `indexer_outage`. */
 	task?: string | null;
-	/** How many searches (or failed downloads) it is about. */
+	/** How many searches, failed downloads or search attempts it is about. */
 	count?: number | null;
-	/** Example error, for `indexer_outage`. */
+	/** Example or last error, for `indexer_outage` and `retries_exhausted`. */
 	error?: string | null;
 }
 

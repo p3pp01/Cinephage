@@ -1011,7 +1011,9 @@ export class RequestService {
 				imdbId: existing.imdbId ?? null,
 				title: existing.title,
 				year: existing.year ?? undefined,
-				scoringProfileId: existing.scoringProfileId ?? undefined
+				scoringProfileId: existing.scoringProfileId ?? undefined,
+				source: 'request',
+				requestId: request.id
 			});
 			return;
 		}
@@ -1024,7 +1026,8 @@ export class RequestService {
 			minimumAvailability: 'released',
 			availabilityDelay: 0,
 			searchOnAdd: true,
-			wantsSubtitles: true
+			wantsSubtitles: true,
+			searchOrigin: { source: 'request', requestId: request.id }
 		});
 		await db.update(requests).set({ movieId: result.movieId }).where(eq(requests.id, request.id));
 	}
@@ -1088,7 +1091,9 @@ export class RequestService {
 			await triggerSeriesSearch({
 				seriesId: existing.id,
 				tmdbId: existing.tmdbId,
-				title: existing.title
+				title: existing.title,
+				source: 'request',
+				requestId: request.id
 			});
 			await this.snapshotEpisodeCounts(request.id, existing.id, requestedSeasons);
 			return;
@@ -1109,7 +1114,8 @@ export class RequestService {
 			],
 			monitoredEpisodes: requestedEpisodes.length > 0 ? requestedEpisodes : undefined,
 			searchOnAdd: true,
-			wantsSubtitles: true
+			wantsSubtitles: true,
+			searchOrigin: { source: 'request', requestId: request.id }
 		});
 
 		const seriesId = result.seriesId;
