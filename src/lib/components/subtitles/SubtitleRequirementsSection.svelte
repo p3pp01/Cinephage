@@ -15,6 +15,34 @@
 	import { ALL_LANGUAGE_OPTIONS, getLanguageName } from '#lib/shared/languages.js';
 	import { Search, MoveUp, MoveDown, X } from '@lucide/svelte';
 	import SatisfiedByAudioEditor from './SatisfiedByAudioEditor.svelte';
+
+	function variantLabel(variant: string): string {
+		switch (variant) {
+			case 'regular':
+				return m.settings_languages_profiles_variantRegular();
+			case 'forced':
+				return m.settings_languages_profiles_variantForced();
+			case 'both':
+				return m.settings_languages_profiles_variantBoth();
+			default:
+				return variant;
+		}
+	}
+
+	function accessibilityLabel(accessibility: string): string {
+		switch (accessibility) {
+			case 'any':
+				return m.settings_languages_profiles_accessibilityAny();
+			case 'prefer-hi':
+				return m.settings_languages_profiles_accessibilityPreferHi();
+			case 'require-hi':
+				return m.settings_languages_profiles_accessibilityRequireHi();
+			case 'exclude-hi':
+				return m.settings_languages_profiles_accessibilityExcludeHi();
+			default:
+				return accessibility;
+		}
+	}
 	interface Props {
 		/** Effective requirements in force (override or profile chain). */
 		requirements: SubtitleRequirement[];
@@ -163,7 +191,7 @@
 						aria-label={m.library_subtitleRequirements_variant()}
 					>
 						{#each VARIANT_OPTIONS as variant (variant)}
-							<option value={variant}>{variant}</option>
+							<option value={variant}>{variantLabel(variant)}</option>
 						{/each}
 					</select>
 					<select
@@ -173,7 +201,7 @@
 						aria-label={m.library_subtitleRequirements_accessibility()}
 					>
 						{#each ACCESSIBILITY_OPTIONS as accessibility (accessibility)}
-							<option value={accessibility}>{accessibility}</option>
+							<option value={accessibility}>{accessibilityLabel(accessibility)}</option>
 						{/each}
 					</select>
 					<button
@@ -221,8 +249,10 @@
 					<span class="text-sm">
 						{getLanguageName(requirement.tag)}
 						<span class="text-base-content/50">
-							· {requirement.variant}
-							{#if requirement.accessibility !== 'any'}· {requirement.accessibility}{/if}
+							· {variantLabel(requirement.variant)}
+							{#if requirement.accessibility !== 'any'}· {accessibilityLabel(
+									requirement.accessibility
+								)}{/if}
 						</span>
 					</span>
 					<SatisfiedByAudioEditor value={requirement.satisfiedByAudio} editable={false} />
