@@ -6170,6 +6170,7 @@
 	"notifications_event_download_failed": "Download fehlgeschlagen",
 	"notifications_event_health_issue": "Integritätsproblem",
 	"notifications_event_low_disk_space": "Wenig Speicherplatz",
+	"notifications_event_search_attention": "Suche benötigt Aufmerksamkeit",
 	"notifications_lowDiskTitle": "Warnung bei wenig Speicherplatz",
 	"notifications_lowDiskThreshold": "Schwellenwert (GB)",
 	"notifications_lowDiskHelp": "Stammordner werden stündlich geprüft. Eine Benachrichtigung „Wenig Speicherplatz“ wird einmal gesendet, wenn der freie Speicher unter diesen Wert fällt, und erst nach einer Erholung erneut. 0 deaktiviert die Prüfung.",

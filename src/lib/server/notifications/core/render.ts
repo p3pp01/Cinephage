@@ -24,6 +24,7 @@ const EVENT_TITLE: Record<NotificationEvent, string> = {
 	download_failed: 'Download failed',
 	health_issue: 'Health issue',
 	low_disk_space: 'Low disk space',
+	search_attention: 'Search needs attention',
 	test: 'Test notification'
 };
 
@@ -42,6 +43,7 @@ const EVENT_COLOR: Record<NotificationEvent, number> = {
 	download_failed: 0xed4245,
 	health_issue: 0xe67e22,
 	low_disk_space: 0xf1c40f,
+	search_attention: 0xe67e22,
 	test: 0x3498db
 };
 
@@ -98,6 +100,7 @@ export function renderNotification(payload: NotificationPayload): RenderedNotifi
 		payload.health?.name ??
 		payload.disk?.label ??
 		payload.disk?.path ??
+		payload.attention?.task ??
 		null;
 	const heading = eventLabel(payload.event);
 	const title =
@@ -149,11 +152,16 @@ export function renderNotification(payload: NotificationPayload): RenderedNotifi
 		fields.push({ name: 'Threshold', value: formatBytes(payload.disk.thresholdBytes) });
 	}
 
+	if (payload.attention?.error) {
+		fields.push({ name: 'Error', value: payload.attention.error });
+	}
+
 	const lines: string[] = [];
 	if (payload.summary) lines.push(payload.summary);
 	if (payload.task?.error) lines.push(payload.task.error);
 	if (payload.download?.error) lines.push(payload.download.error);
 	if (payload.health?.message) lines.push(payload.health.message);
+	if (payload.attention?.error) lines.push(payload.attention.error);
 	if (payload.event === 'test') {
 		lines.push('This is a test notification from Cinephage. Your agent is configured correctly.');
 	}

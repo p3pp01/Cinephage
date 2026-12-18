@@ -12,6 +12,7 @@ import { monitoringSearchService } from '../search/MonitoringSearchService.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import type { TaskResult } from '../MonitoringScheduler.js';
 import type { TaskExecutionContext } from '#lib/server/tasks/TaskExecutionContext.js';
+import { reportSearchOutages } from '../search/search-outage-alert.js';
 
 const logger = createChildLogger({ module: 'NewEpisodeMonitorTask', logDomain: 'monitoring' });
 
@@ -51,6 +52,8 @@ export async function executeNewEpisodeMonitorTask(
 		itemsProcessed = episodeResults.summary.searched;
 		itemsGrabbed = episodeResults.summary.grabbed;
 		errors = episodeResults.summary.errors;
+
+		reportSearchOutages('new_episode', 'New Episode Check', episodeResults.items);
 
 		logger.info(
 			{

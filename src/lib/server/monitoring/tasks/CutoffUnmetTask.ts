@@ -15,6 +15,7 @@ import { monitoringSearchService } from '../search/MonitoringSearchService.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import type { TaskResult } from '../MonitoringScheduler.js';
 import type { TaskExecutionContext } from '#lib/server/tasks/TaskExecutionContext.js';
+import { reportSearchOutages } from '../search/search-outage-alert.js';
 
 const logger = createChildLogger({ module: 'CutoffUnmetTask', logDomain: 'monitoring' });
 
@@ -55,6 +56,8 @@ export async function executeCutoffUnmetTask(
 		itemsProcessed = cutoffResults.summary.searched;
 		itemsGrabbed = cutoffResults.summary.grabbed;
 		errors = cutoffResults.summary.errors;
+
+		reportSearchOutages('cutoff_unmet', 'Cutoff Unmet Search', cutoffResults.items);
 
 		logger.info(
 			{

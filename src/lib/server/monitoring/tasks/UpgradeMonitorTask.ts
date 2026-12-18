@@ -16,6 +16,7 @@ import { monitoringSearchService } from '../search/MonitoringSearchService.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import type { TaskResult } from '../MonitoringScheduler.js';
 import type { TaskExecutionContext } from '#lib/server/tasks/TaskExecutionContext.js';
+import { reportSearchOutages } from '../search/search-outage-alert.js';
 
 const logger = createChildLogger({ module: 'UpgradeMonitorTask', logDomain: 'monitoring' });
 
@@ -56,6 +57,8 @@ export async function executeUpgradeMonitorTask(
 		itemsProcessed = upgradeResults.summary.searched;
 		itemsGrabbed = upgradeResults.summary.grabbed;
 		errors = upgradeResults.summary.errors;
+
+		reportSearchOutages('upgrade', 'Upgrade Search', upgradeResults.items);
 
 		logger.info(
 			{

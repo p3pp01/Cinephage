@@ -20,6 +20,7 @@ export const NOTIFICATION_EVENTS = [
 	'download_failed',
 	'health_issue',
 	'low_disk_space',
+	'search_attention',
 	'test'
 ] as const;
 
@@ -93,6 +94,21 @@ export interface NotificationDiskRef {
 }
 
 /**
+ * Context for automatic search that stopped working without failing loudly:
+ * a scheduled search that couldn't reach any indexer, or a title whose
+ * auto-search stopped after too many failed downloads.
+ */
+export interface NotificationAttentionRef {
+	reason: 'indexer_outage' | 'failure_cap';
+	/** Scheduled task the outage happened in, for `indexer_outage`. */
+	task?: string | null;
+	/** How many searches (or failed downloads) it is about. */
+	count?: number | null;
+	/** Example error, for `indexer_outage`. */
+	error?: string | null;
+}
+
+/**
  * Everything an agent can be told about an event. Providers receive only the
  * rendered message; the payload is kept for the delivery log and for agents
  * that need structured data (the generic webhook).
@@ -113,6 +129,8 @@ export interface NotificationPayload {
 	health?: NotificationHealthRef;
 	/** Present for `low_disk_space`. */
 	disk?: NotificationDiskRef;
+	/** Present for `search_attention`. */
+	attention?: NotificationAttentionRef;
 	/** Deep link into the app (absolute URL when a base URL is configured). */
 	link?: string | null;
 	/** Caller-supplied one-line summary, appended to the rendered body. */
