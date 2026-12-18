@@ -9,8 +9,11 @@ import {
 const fs = vi.hoisted(() => ({
 	namesRootItself: vi.fn(),
 	deleteFilesWithinRoot: vi.fn(),
-	deleteDirectoryWithinRoot: vi.fn()
+	deleteDirectoryWithinRoot: vi.fn(),
+	recycleFilesWithinRoot: vi.fn(),
+	recycleDirectoryWithinRoot: vi.fn()
 }));
+const fileManagement = vi.hoisted(() => ({ recycleEnabled: false }));
 const clients = vi.hoisted(() => ({ getClientInstance: vi.fn() }));
 const acquisition = vi.hoisted(() => ({
 	cancelByQueueId: vi.fn(),
@@ -21,6 +24,9 @@ const dbSelectWhere = vi.hoisted(() => vi.fn());
 const dbSelectFrom = vi.hoisted(() => vi.fn());
 
 vi.mock('#lib/server/filesystem/delete-helpers.js', () => fs);
+vi.mock('#lib/server/settings/file-management.js', () => ({
+	getFileManagementSettings: async () => fileManagement
+}));
 vi.mock('#lib/server/downloadClients/DownloadClientManager.js', () => ({
 	getDownloadClientManager: () => clients
 }));
@@ -47,6 +53,9 @@ beforeEach(() => {
 	fs.namesRootItself.mockReturnValue(false);
 	fs.deleteDirectoryWithinRoot.mockResolvedValue('/movies/Alien (1979)');
 	fs.deleteFilesWithinRoot.mockResolvedValue([]);
+	fs.recycleDirectoryWithinRoot.mockResolvedValue('/movies/.trash/Alien (1979)');
+	fs.recycleFilesWithinRoot.mockResolvedValue([]);
+	fileManagement.recycleEnabled = false;
 });
 
 describe('removeEntityFromDisk', () => {
@@ -76,6 +85,52 @@ describe('removeEntityFromDisk', () => {
 
 		expect(outcome).toBe('files');
 		expect(fs.deleteFilesWithinRoot).toHaveBeenCalledWith('/movies', ['/movies/Alien.1979.mkv']);
+		expect(fs.deleteDirectoryWithinRoot).not.toHaveBeenCalled();
+	});
+
+	it('moves the folder to the recycle bin instead when it is on', async () => {
+		fileManagement.recycleEnabled = true;
+
+		const outcome = await removeEntityFromDisk({
+			kind: 'movie',
+			rootFolderPath: '/movies',
+			entityPath: 'Alien (1979)',
+			relativePaths: ['Alien.1979.mkv']
+		});
+
+		expect(outcome).toBe('folder');
+		expect(fs.recycleDirectoryWithinRoot).toHaveBeenCalledWith('/movies', 'Alien (1979)');
+		expect(fs.deleteDirectoryWithinRoot).not.toHaveBeenCalled();
+	});
+
+	it('recycles only its own files for a root-level entity when the bin is on', async () => {
+		fileManagement.recycleEnabled = true;
+		fs.namesRootItself.mockReturnValue(true);
+
+		const outcome = await removeEntityFromDisk({
+			kind: 'movie',
+			rootFolderPath: '/movies',
+			entityPath: '/movies',
+			relativePaths: ['Alien.1979.mkv']
+		});
+
+		expect(outcome).toBe('files');
+		expect(fs.recycleFilesWithinRoot).toHaveBeenCalledWith('/movies', ['/movies/Alien.1979.mkv']);
+		expect(fs.deleteFilesWithinRoot).not.toHaveBeenCalled();
+	});
+
+	it('deletes nothing when moving to the recycle bin fails', async () => {
+		fileManagement.recycleEnabled = true;
+		fs.recycleDirectoryWithinRoot.mockRejectedValue(new Error('EXDEV'));
+
+		await expect(
+			removeEntityFromDisk({
+				kind: 'series',
+				rootFolderPath: '/tv',
+				entityPath: 'Show',
+				relativePaths: []
+			})
+		).rejects.toThrow('EXDEV');
 		expect(fs.deleteDirectoryWithinRoot).not.toHaveBeenCalled();
 	});
 

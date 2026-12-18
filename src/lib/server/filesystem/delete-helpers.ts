@@ -1,5 +1,5 @@
-import { lstat, realpath, rm } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { lstat, mkdir, realpath, rename, rm } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /**
  * Containment check for a destructive path operation.
@@ -145,6 +145,97 @@ export async function deleteFilesWithinRoot(
 		deleted.push(resolvedPath);
 	}
 	return deleted;
+}
+
+/** Hidden folder at the top of a root folder that holds recycled items. */
+export const RECYCLE_BIN_FOLDER = '.trash';
+
+/**
+ * Where a path under `rootPath` lands in the recycle bin: the same relative
+ * path beneath `<root>/.trash`. When something already sits there (an item
+ * deleted twice), a ` (deleted <timestamp>)` suffix keeps both.
+ */
+async function recycleDestination(rootPath: string, resolvedPath: string): Promise<string> {
+	const normalizedRoot = resolve(rootPath);
+	const target = join(normalizedRoot, RECYCLE_BIN_FOLDER, relative(normalizedRoot, resolvedPath));
+	if (!(await pathExists(target))) return target;
+	const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+	return `${target} (deleted ${stamp})`;
+}
+
+async function pathExists(path: string): Promise<boolean> {
+	try {
+		await lstat(path);
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+		throw error;
+	}
+}
+
+/**
+ * Move one path into the root's recycle bin with a rename. Never falls back
+ * to deleting: if the rename fails (another filesystem, permissions), the
+ * error propagates and the item stays where it was.
+ */
+async function moveIntoRecycleBin(rootPath: string, resolvedPath: string): Promise<string> {
+	const destination = await recycleDestination(rootPath, resolvedPath);
+	await mkdir(dirname(destination), { recursive: true });
+	await rename(resolvedPath, destination);
+	return destination;
+}
+
+/**
+ * Recycle bin counterpart of {@link deleteDirectoryWithinRoot}: same guards,
+ * but the directory is moved to `<root>/.trash/<relative path>` instead of
+ * being removed. Returns the destination, or the source path when it was
+ * already gone.
+ */
+export async function recycleDirectoryWithinRoot(
+	rootPath: string,
+	relativePath: string
+): Promise<string> {
+	const resolvedPath = resolvePathWithinRoot(rootPath, relativePath);
+	await assertNoSymlinkEscape(rootPath, resolvedPath);
+	if (isInsideRecycleBin(rootPath, resolvedPath)) {
+		throw new Error(`Refusing to recycle the recycle bin itself: ${resolvedPath}`);
+	}
+
+	try {
+		const stats = await lstat(resolvedPath);
+		if (!stats.isDirectory()) {
+			throw new Error(`Refusing to recycle a non-directory path: ${resolvedPath}`);
+		}
+	} catch (error) {
+		const err = error as NodeJS.ErrnoException;
+		if (err.code !== 'ENOENT') throw error;
+		return resolvedPath;
+	}
+
+	return moveIntoRecycleBin(rootPath, resolvedPath);
+}
+
+/**
+ * Recycle bin counterpart of {@link deleteFilesWithinRoot}. Missing files are
+ * skipped; returns the destinations of the files moved.
+ */
+export async function recycleFilesWithinRoot(
+	rootPath: string,
+	relativePaths: string[]
+): Promise<string[]> {
+	const moved: string[] = [];
+	for (const relativePath of relativePaths) {
+		const resolvedPath = resolvePathWithinRoot(rootPath, relativePath);
+		await assertNoSymlinkEscape(rootPath, resolvedPath);
+		if (!(await pathExists(resolvedPath))) continue;
+		moved.push(await moveIntoRecycleBin(rootPath, resolvedPath));
+	}
+	return moved;
+}
+
+function isInsideRecycleBin(rootPath: string, resolvedPath: string): boolean {
+	const bin = join(resolve(rootPath), RECYCLE_BIN_FOLDER);
+	return resolvedPath === bin || isPathStrictlyWithinRoot(resolvedPath, bin);
 }
 
 /** Exposed for tests: the separator-aware containment predicate. */

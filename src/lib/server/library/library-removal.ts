@@ -16,8 +16,11 @@ import { downloadQueue } from '#lib/server/db/schema.js';
 import {
 	deleteDirectoryWithinRoot,
 	deleteFilesWithinRoot,
-	namesRootItself
+	namesRootItself,
+	recycleDirectoryWithinRoot,
+	recycleFilesWithinRoot
 } from '#lib/server/filesystem/delete-helpers.js';
+import { getFileManagementSettings } from '#lib/server/settings/file-management.js';
 import { getDownloadClientManager } from '#lib/server/downloadClients/DownloadClientManager.js';
 import { acquisitionService } from '#lib/server/acquisition/AcquisitionService.js';
 import { createChildLogger } from '#lib/logging/index.js';
@@ -43,24 +46,38 @@ export interface EntityOnDisk {
 
 /**
  * Delete the entity's folder, or only its own files when the entity is tracked
- * at the library root itself.
+ * at the library root itself. With the recycle bin on, the folder or files are
+ * moved to `<root>/.trash` instead (same relative path), so a "delete with
+ * files" can be undone; a failed move deletes nothing.
  */
 export async function removeEntityFromDisk(
 	entity: EntityOnDisk
 ): Promise<'folder' | 'files' | 'none'> {
 	const { rootFolderPath, entityPath } = entity;
 	if (!rootFolderPath || !entityPath) return 'none';
+	const { recycleEnabled } = await getFileManagementSettings();
 
 	if (namesRootItself(rootFolderPath, entityPath)) {
-		const removed = await deleteFilesWithinRoot(
-			rootFolderPath,
-			entity.relativePaths.map((relativePath) => join(entityPath, relativePath))
-		);
-		logger.debug(
-			{ kind: entity.kind, count: removed.length },
-			'[API] Removed root-level files without deleting the library root'
+		const paths = entity.relativePaths.map((relativePath) => join(entityPath, relativePath));
+		const removed = recycleEnabled
+			? await recycleFilesWithinRoot(rootFolderPath, paths)
+			: await deleteFilesWithinRoot(rootFolderPath, paths);
+		logger.info(
+			{ kind: entity.kind, count: removed.length, recycled: recycleEnabled },
+			recycleEnabled
+				? '[API] Moved root-level files to the recycle bin'
+				: '[API] Removed root-level files without deleting the library root'
 		);
 		return 'files';
+	}
+
+	if (recycleEnabled) {
+		const destination = await recycleDirectoryWithinRoot(rootFolderPath, entityPath);
+		logger.info(
+			{ kind: entity.kind, entityPath, destination },
+			'[API] Moved library entity folder to the recycle bin'
+		);
+		return 'folder';
 	}
 
 	const folder = await deleteDirectoryWithinRoot(rootFolderPath, entityPath);
