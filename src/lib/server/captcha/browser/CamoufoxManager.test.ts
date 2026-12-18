@@ -419,6 +419,64 @@ describe('CamoufoxManager', () => {
 			// Should not throw
 			await expect(manager.closeBrowser(managed)).resolves.toBeUndefined();
 		});
+
+		it('gives up on a close that never settles, kills the display and frees the slot', async () => {
+			const manager = new CamoufoxManager({ maxBrowsers: 1, closeTimeoutMs: 20 });
+			await manager.waitForAvailabilityCheck();
+
+			const managed = await manager.createBrowser({ headless: true });
+			const kill = vi.fn();
+			(managed.browser as unknown as { _virtualDisplay: { kill: () => void } })._virtualDisplay = {
+				kill
+			};
+			(managed.browser.close as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}));
+
+			await expect(manager.closeBrowser(managed)).resolves.toBeUndefined();
+
+			expect(kill).toHaveBeenCalledTimes(1);
+			expect(manager.getActiveBrowserCount()).toBe(0);
+			expect(manager.getAcquiredSlotCount()).toBe(0);
+			expect(mockLogger.warn).toHaveBeenCalledWith(
+				expect.objectContaining({ timeoutMs: 20, killedDisplay: true }),
+				'[CamoufoxManager] Browser close timed out; tearing it down'
+			);
+
+			// The slot really is free: the next browser launches at once.
+			const next = await manager.createBrowser({ headless: true, acquireTimeoutMs: 50 });
+			expect(manager.getActiveBrowserCount()).toBe(1);
+			await manager.closeBrowser(next);
+		});
+
+		it('does not kill the display when close settles in time', async () => {
+			const manager = new CamoufoxManager({ closeTimeoutMs: 1000 });
+			await manager.waitForAvailabilityCheck();
+
+			const managed = await manager.createBrowser({ headless: true });
+			const kill = vi.fn();
+			(managed.browser as unknown as { _virtualDisplay: { kill: () => void } })._virtualDisplay = {
+				kill
+			};
+
+			await manager.closeBrowser(managed);
+
+			expect(kill).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('closeAll with a hung browser', () => {
+		it('returns and frees every slot even when one close never settles', async () => {
+			const manager = new CamoufoxManager({ maxBrowsers: 2, closeTimeoutMs: 20 });
+			await manager.waitForAvailabilityCheck();
+
+			const hung = await manager.createBrowser({ headless: true });
+			await manager.createBrowser({ headless: true });
+			(hung.browser.close as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}));
+
+			await expect(manager.closeAll()).resolves.toBeUndefined();
+
+			expect(manager.getActiveBrowserCount()).toBe(0);
+			expect(manager.getAcquiredSlotCount()).toBe(0);
+		});
 	});
 
 	describe('closeAll', () => {
