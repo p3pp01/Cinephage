@@ -381,7 +381,9 @@ export class UnifiedIndexer implements IIndexer {
 		rateLimit?: RateLimitConfig
 	): void {
 		const statusTracker = getPersistentStatusTracker();
-		statusTracker.initialize(this.id, enabled, priority);
+		statusTracker.initialize(this.id, enabled, priority).catch((err) => {
+			this.log.warn({ err }, 'Failed to initialize indexer status tracking');
+		});
 
 		if (rateLimit) {
 			const registry = getRateLimitRegistry();

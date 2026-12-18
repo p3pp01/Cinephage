@@ -14,7 +14,7 @@ vi.mock('undici', async (importOriginal) => ({
 	fetch: undiciFetch
 }));
 vi.mock('../status', () => ({
-	getPersistentStatusTracker: () => ({ initialize: vi.fn() })
+	getPersistentStatusTracker: () => ({ initialize: vi.fn().mockResolvedValue(undefined) })
 }));
 
 const origin = 'http://prowlarr.test:9696';

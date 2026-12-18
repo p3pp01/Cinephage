@@ -153,12 +153,12 @@ export class EpgScheduler extends EventEmitter implements BackgroundService {
 
 		// Check sync task
 		if (!this.isSyncing && this.isSyncDue()) {
-			this.runSync();
+			void this.runSync();
 		}
 
 		// Check cleanup task (only after grace period)
 		if (!inGracePeriod && !this.isCleaningUp && this.isCleanupDue()) {
-			this.runCleanup();
+			void this.runCleanup();
 		}
 	}
 

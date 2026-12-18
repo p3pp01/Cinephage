@@ -486,16 +486,16 @@ export class IndexerManager {
 			const newOrphaned = updates.orphaned !== undefined ? updates.orphaned : existing.orphaned;
 			const effectiveEnabled = newEnabled && (newUpstream ?? true) && !newOrphaned;
 			if (effectiveEnabled) {
-				statusTracker.enable(id);
+				await statusTracker.enable(id);
 			} else {
-				statusTracker.disable(id);
+				await statusTracker.disable(id);
 			}
 			// Search results are cached without awareness of which indexers are enabled.
 			// Clear so the next search reflects the new indexer set.
 			clearSearchCache();
 		}
 		if (updates.priority !== undefined) {
-			statusTracker.setPriority(id, updates.priority);
+			await statusTracker.setPriority(id, updates.priority);
 		}
 
 		const updated = await this.getIndexer(id);
@@ -523,7 +523,7 @@ export class IndexerManager {
 		// Clean up all resources
 		this.indexerInstances.delete(id);
 		this.indexerFactory.removeIndexer(id);
-		getPersistentStatusTracker().remove(id);
+		await getPersistentStatusTracker().remove(id);
 		getRateLimitRegistry().remove(id);
 		cleanupIndexerCookies(id); // Clean up cookie jar to prevent memory leak
 	}

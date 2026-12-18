@@ -598,7 +598,7 @@ export class ImportService extends EventEmitter {
 	queueImport(queueItemId: string): void {
 		if (!this.processingQueue.includes(queueItemId)) {
 			this.processingQueue.push(queueItemId);
-			this.processNext();
+			void this.processNext();
 		}
 	}
 
@@ -907,7 +907,7 @@ export class ImportService extends EventEmitter {
 			);
 			this.pendingImports.delete(queueItemId);
 			// Mark as failed in the database
-			downloadMonitor.markFailed(
+			await downloadMonitor.markFailed(
 				queueItemId,
 				`Import failed after ${attempts} attempts: ${reason}`,
 				{ terminalImport: true }
@@ -1004,7 +1004,7 @@ export class ImportService extends EventEmitter {
 		}
 
 		this.isProcessing = false;
-		this.processNext();
+		void this.processNext();
 	}
 
 	/**
@@ -1115,7 +1115,7 @@ export class ImportService extends EventEmitter {
 
 		if (markResult === 'max_attempts') {
 			worker.fail('Max import attempts exceeded');
-			recordImportFailure({
+			void recordImportFailure({
 				releaseTitle: queueItem.title ?? queueItemId,
 				failureStage: 'max_retries',
 				reason: 'max_retries_exceeded',
@@ -1283,7 +1283,7 @@ export class ImportService extends EventEmitter {
 				worker.fail(result.error || 'Import failed');
 				// Persist import failure for diagnostic reports (fire-and-forget)
 				const downloadPath = queueItem.outputPath || queueItem.clientDownloadPath;
-				recordImportFailure({
+				void recordImportFailure({
 					releaseTitle: queueItem.title ?? queueItem.id,
 					sourcePath: downloadPath ?? undefined,
 					failureStage: result.failureStage ?? 'transfer',
@@ -1302,7 +1302,7 @@ export class ImportService extends EventEmitter {
 			worker.fail(errorMessage);
 
 			// Persist the exception case
-			recordImportFailure({
+			void recordImportFailure({
 				releaseTitle: queueItemId,
 				failureStage: 'transfer',
 				reason: 'transfer_failed',

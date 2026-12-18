@@ -3548,7 +3548,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 						: `Download stalled at ${progressPct.toFixed(1)}% - no progress for an extended period`;
 
 			if (await this.removeFailAndBlocklist(item, errorMessage, blocklistHours)) {
-				this.researchAfterFailure(item, { manual: false });
+				void this.researchAfterFailure(item, { manual: false });
 			}
 		}
 	}
@@ -3921,7 +3921,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 			const message = `Dead torrent - ${describeSwarmProblem(health, item.addedAt)}`;
 			logger.info({ title: item.title, reason: message }, 'Failing dead torrent');
 			if (await this.removeFailAndBlocklist(item, message, blocklistHours)) {
-				this.researchAfterFailure(item, { manual: false });
+				void this.researchAfterFailure(item, { manual: false });
 			}
 		}
 	}
@@ -3940,7 +3940,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 			: 'Marked failed by user';
 		const blocklistHours = await this.getStalledBlocklistHours();
 		if (!(await this.removeFailAndBlocklist(item, message, blocklistHours))) return false;
-		this.researchAfterFailure(item, { manual: true });
+		void this.researchAfterFailure(item, { manual: true });
 		return true;
 	}
 
@@ -4004,9 +4004,9 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 		};
 
 		if (immediate) {
-			run();
+			void run();
 		} else {
-			this.getBlockedExtensionCheckIntervalSeconds().then((interval) => {
+			void this.getBlockedExtensionCheckIntervalSeconds().then((interval) => {
 				if (interval === 0 || !this.isRunning) return;
 				this.blockedExtensionTimer = setTimeout(() => run(), interval * 1000);
 			});

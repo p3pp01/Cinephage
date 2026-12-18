@@ -34,7 +34,7 @@ vi.mock('../auth/AuthManager', async (importOriginal) => ({
 }));
 
 vi.mock('../status', () => ({
-	getPersistentStatusTracker: () => ({ initialize: vi.fn() })
+	getPersistentStatusTracker: () => ({ initialize: vi.fn().mockResolvedValue(undefined) })
 }));
 
 const { UnifiedIndexer } = await import('./UnifiedIndexer');
