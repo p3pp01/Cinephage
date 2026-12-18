@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
 	import { SvelteSet, SvelteMap } from 'svelte/reactivity';
 	import { X, Search, Loader2, RefreshCw, Captions, AlertTriangle, Info } from '@lucide/svelte';
 	import SubtitleSearchResultRow from './SubtitleSearchResultRow.svelte';
@@ -259,7 +260,7 @@
 				languageSeeded = true;
 			}
 		} catch (err) {
-			searchError = err instanceof Error ? err.message : 'Search failed';
+			searchError = err instanceof Error ? err.message : m.library_autoSearch_searchFailed();
 			results = [];
 			providerResults = [];
 			bestRejectedScore = null;
@@ -323,7 +324,10 @@
 				syncOffset: data.subtitle?.syncOffset ?? null
 			});
 		} catch (err) {
-			downloadErrors.set(key, err instanceof Error ? err.message : 'Download failed');
+			downloadErrors.set(
+				key,
+				err instanceof Error ? err.message : m.livetv_channels_downloadFailed()
+			);
 		} finally {
 			downloadingIds.delete(key);
 		}
@@ -363,7 +367,7 @@
 		<div>
 			<h3 id="subtitle-search-modal-title" class="flex items-center gap-2 text-lg font-bold">
 				<Captions size={20} class="text-primary" />
-				Subtitle Search
+				{m.settings_subtitles_subtitleSearch()}
 			</h3>
 			<p class="text-sm text-base-content/60">{title}</p>
 		</div>
@@ -374,7 +378,7 @@
 				{:else}
 					<RefreshCw size={16} />
 				{/if}
-				Search
+				{m.action_search()}
 			</button>
 			<button class="btn btn-circle btn-ghost btn-sm" onclick={onClose}>
 				<X size={16} />
@@ -385,8 +389,8 @@
 	<!-- Search stats -->
 	{#if searchMeta}
 		<div class="mb-4 flex flex-wrap items-center gap-4 text-sm text-base-content/70">
-			<span>{searchMeta.totalResults} results</span>
-			<span>Search: {searchMeta.searchTimeMs}ms</span>
+			<span>{m.settings_subtitles_searchStats({ total: searchMeta.totalResults })}</span>
+			<span>{m.settings_subtitles_searchTime({ time: searchMeta.searchTimeMs })}</span>
 		</div>
 	{/if}
 
@@ -397,7 +401,7 @@
 				<span
 					class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-base-content/60 uppercase"
 				>
-					Providers
+					{m.settings_subtitles_providers()}
 					{#if selectedProviderIds.length > 0}
 						<span class="badge badge-sm badge-primary">{selectedProviderIds.length}</span>
 					{/if}
@@ -417,14 +421,14 @@
 						{/each}
 					</div>
 				{:else}
-					<p class="text-xs text-base-content/50">No providers configured</p>
+					<p class="text-xs text-base-content/50">{m.settings_subtitles_noProvidersConfigured()}</p>
 				{/if}
 			</div>
 
 			<div class="flex flex-col gap-1.5">
 				<label class="label cursor-pointer justify-start gap-2 py-0">
 					<input type="checkbox" class="checkbox checkbox-sm" bind:checked={includeForced} />
-					<span class="label-text text-xs">Include forced</span>
+					<span class="label-text text-xs">{m.settings_subtitles_includeForced()}</span>
 				</label>
 				<label class="label cursor-pointer justify-start gap-2 py-0">
 					<input
@@ -432,7 +436,7 @@
 						class="checkbox checkbox-sm"
 						bind:checked={includeHearingImpaired}
 					/>
-					<span class="label-text text-xs">Include HI</span>
+					<span class="label-text text-xs">{m.settings_subtitles_includeHi()}</span>
 				</label>
 				<label class="label cursor-pointer justify-start gap-2 py-0">
 					<input
@@ -440,7 +444,7 @@
 						class="checkbox checkbox-sm"
 						bind:checked={excludeHearingImpaired}
 					/>
-					<span class="label-text text-xs">Exclude HI</span>
+					<span class="label-text text-xs">{m.settings_languages_profiles_excludeHi()}</span>
 				</label>
 			</div>
 		</div>
@@ -449,14 +453,14 @@
 			<span
 				class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-base-content/60 uppercase"
 			>
-				Languages
+				{m.common_languages()}
 				{#if selectedLanguages.length > 0}
 					<span class="badge badge-sm badge-primary">{selectedLanguages.length}</span>
 				{/if}
 			</span>
 			<input
 				type="text"
-				placeholder="Filter languages…"
+				placeholder={m.settings_subtitles_filterLanguages()}
 				class="input-bordered input mb-1.5 w-full max-w-56 input-xs"
 				bind:value={languageFilterQuery}
 			/>
@@ -473,7 +477,9 @@
 							{option.name}
 						</button>
 					{:else}
-						<p class="text-xs text-base-content/50">No languages match "{languageFilterQuery}"</p>
+						<p class="text-xs text-base-content/50">
+							{m.settings_subtitles_noLanguagesMatch({ query: languageFilterQuery })}
+						</p>
 					{/each}
 				</div>
 			</div>
@@ -486,7 +492,7 @@
 			<div class="input-group input-group-sm">
 				<input
 					type="text"
-					placeholder="Filter results..."
+					placeholder={m.settings_subtitles_filterResults()}
 					class="input-bordered input w-full input-sm sm:w-48"
 					bind:value={filterQuery}
 				/>
@@ -499,7 +505,7 @@
 				class="checkbox checkbox-sm checkbox-primary"
 				bind:checked={showHashOnly}
 			/>
-			<span class="label-text">Hash matches only</span>
+			<span class="label-text">{m.settings_subtitles_hashMatchesOnly()}</span>
 		</label>
 	</div>
 
@@ -509,7 +515,9 @@
 			<AlertTriangle size={16} />
 			<div>
 				<p class="font-medium">
-					{providerFailures.length} provider{providerFailures.length === 1 ? '' : 's'} failed
+					{providerFailures.length === 1
+						? m.settings_subtitles_providersFailedOne()
+						: m.settings_subtitles_providersFailedMany({ count: providerFailures.length })}
 				</p>
 				<ul class="list-inside list-disc text-xs">
 					{#each providerFailures as provider (provider.providerId)}
@@ -525,9 +533,12 @@
 		<div class="mb-4 alert text-sm alert-info">
 			<Info size={16} />
 			<span>
-				{thresholdNotice.total} results, best score {thresholdNotice.score} below threshold
-				{thresholdNotice.threshold ?? '-'}{#if bestRejectedReason === 'requirement'}
-					(no result matched the required language/variant){/if}
+				{m.settings_subtitles_thresholdNotice({
+					total: thresholdNotice.total,
+					score: thresholdNotice.score,
+					threshold: thresholdNotice.threshold ?? '-'
+				})}{#if bestRejectedReason === 'requirement'}
+					{m.settings_subtitles_thresholdRequirement()}{/if}
 			</span>
 		</div>
 	{/if}
@@ -537,7 +548,7 @@
 		{#if searching}
 			<div class="flex flex-col items-center justify-center py-12">
 				<Loader2 size={32} class="animate-spin text-primary" />
-				<p class="mt-4 text-base-content/60">Searching subtitle providers...</p>
+				<p class="mt-4 text-base-content/60">{m.settings_subtitles_searchingProviders()}</p>
 			</div>
 		{:else if searchError}
 			<div class="alert alert-error">
@@ -546,15 +557,15 @@
 		{:else if results.length === 0}
 			<div class="flex flex-col items-center justify-center py-12">
 				<Search size={48} class="text-base-content/30" />
-				<p class="mt-4 text-base-content/60">No subtitles found</p>
+				<p class="mt-4 text-base-content/60">{m.settings_subtitles_noSubtitlesFound()}</p>
 				<p class="mt-2 text-sm text-base-content/40">
-					Try adjusting your language profile or search filters
+					{m.settings_subtitles_tryAdjustingFilters()}
 				</p>
 			</div>
 		{:else if filteredResults.length === 0}
 			<div class="flex flex-col items-center justify-center py-12">
 				<Search size={48} class="text-base-content/30" />
-				<p class="mt-4 text-base-content/60">No results match your filters</p>
+				<p class="mt-4 text-base-content/60">{m.settings_subtitles_noResultsMatchFilters()}</p>
 			</div>
 		{:else}
 			<div class="overflow-x-auto">
@@ -563,17 +574,19 @@
 						<tr>
 							<th>
 								<button class="btn btn-ghost btn-xs" onclick={() => toggleSort('language')}>
-									Language {sortBy === 'language' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+									{m.settings_subtitles_colLanguage()}
+									{sortBy === 'language' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
 								</button>
 							</th>
-							<th>Release</th>
-							<th>Provider</th>
+							<th>{m.settings_subtitles_colRelease()}</th>
+							<th>{m.settings_subtitles_colProvider()}</th>
 							<th>
 								<button class="btn btn-ghost btn-xs" onclick={() => toggleSort('score')}>
-									Score {sortBy === 'score' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+									{m.settings_subtitles_colScore()}
+									{sortBy === 'score' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
 								</button>
 							</th>
-							<th>Actions</th>
+							<th>{m.settings_subtitles_colActions()}</th>
 						</tr>
 					</thead>
 					{#each resultGroups as group (group.id)}
@@ -581,7 +594,7 @@
 							{#if resultGroups.length > 1}
 								<tr class="bg-base-200">
 									<td colspan="5" class="text-xs font-semibold">
-										{group.label || 'Movie file'}
+										{group.label || m.settings_subtitles_movieFile()}
 									</td>
 								</tr>
 							{/if}
@@ -603,6 +616,6 @@
 
 	<!-- Footer -->
 	<div class="modal-action">
-		<button class="btn" onclick={onClose}>Close</button>
+		<button class="btn" onclick={onClose}>{m.action_close()}</button>
 	</div>
 </ModalWrapper>

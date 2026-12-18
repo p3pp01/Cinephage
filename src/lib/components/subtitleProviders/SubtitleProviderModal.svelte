@@ -484,7 +484,7 @@
 						class="input-bordered input input-sm"
 						bind:value={name}
 						maxlength={MAX_NAME_LENGTH}
-						placeholder={selectedDefinition?.name ?? 'My Provider'}
+						placeholder={selectedDefinition?.name ?? m.subtitleProviders_modal_namePlaceholder()}
 					/>
 					<div class="label py-1">
 						<span
@@ -689,7 +689,7 @@
 		<TestResult
 			result={testResult}
 			successDetails={testResult?.responseTime
-				? `Response time: ${testResult.responseTime}ms`
+				? m.subtitleProviders_modal_responseTime({ time: testResult.responseTime })
 				: undefined}
 		/>
 

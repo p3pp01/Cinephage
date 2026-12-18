@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
 	interface Props {
 		wasSynced?: boolean;
 		syncOffset?: number | null;
@@ -30,9 +31,11 @@
 {#if wasSynced}
 	<span
 		class={`badge gap-1 badge-soft badge-accent ${sizeClasses[size]}`}
-		title={offsetLabel ? `Subtitle synced (${offsetLabel})` : 'Subtitle synced'}
+		title={offsetLabel
+			? m.settings_subtitles_syncTooltip({ offset: offsetLabel })
+			: m.settings_subtitles_syncTooltipNoOffset()}
 	>
-		<span>SYNC</span>
+		<span>{m.settings_subtitles_syncedBadge()}</span>
 		{#if showLabel && offsetLabel}
 			<span class="font-mono opacity-80">{offsetLabel}</span>
 		{/if}

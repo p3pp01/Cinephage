@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
 	import { Download, Check, AlertCircle, Hash, Ear } from '@lucide/svelte';
 	import SubtitleBadge from './SubtitleBadge.svelte';
 
@@ -56,13 +57,13 @@
 				{#if result.isHashMatch}
 					<span class="badge gap-1 badge-xs badge-success">
 						<Hash size={10} />
-						Hash Match
+						{m.settings_subtitles_hashMatch()}
 					</span>
 				{/if}
 				{#if result.isHearingImpaired}
 					<span class="badge gap-1 badge-xs badge-info">
 						<Ear size={10} />
-						SDH
+						{m.settings_subtitles_sdh()}
 					</span>
 				{/if}
 				<span class="uppercase">{result.format}</span>
@@ -85,13 +86,13 @@
 		{#if downloaded}
 			<button class="btn gap-1 btn-sm btn-success" disabled>
 				<Check size={14} />
-				Downloaded
+				{m.settings_subtitles_downloaded()}
 			</button>
 		{:else if error}
 			<div class="tooltip tooltip-error" data-tip={error}>
 				<button class="btn gap-1 btn-error btn-sm" onclick={() => onDownload(result)}>
 					<AlertCircle size={14} />
-					Retry
+					{m.settings_subtitles_retry()}
 				</button>
 			</div>
 		{:else}
@@ -105,7 +106,7 @@
 				{:else}
 					<Download size={14} />
 				{/if}
-				Download
+				{m.settings_subtitles_download()}
 			</button>
 		{/if}
 	</td>
