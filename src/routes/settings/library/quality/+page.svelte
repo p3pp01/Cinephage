@@ -181,7 +181,7 @@
 					});
 					if (!response.ok) {
 						const body = (await response.json().catch(() => ({}))) as { error?: string };
-						throw new Error(body.error ?? 'Could not set the default music profile');
+						throw new Error(body.error ?? m.settings_quality_failedToSetMusicDefault());
 					}
 				}
 			} else if (profileModalMode === 'add') {
@@ -195,12 +195,12 @@
 			await refreshAll();
 			closeProfileModal();
 		} catch (e) {
-			profileError = e instanceof Error ? e.message : 'An unexpected error occurred';
+			profileError = e instanceof Error ? e.message : m.settings_general_unexpectedError();
 			const duplicateMatch = profileError.match(/^Profile with name '(.+)' already exists$/);
 			if (duplicateMatch) {
-				profileErrorPrefix = "Profile with name '";
+				profileErrorPrefix = m.settings_quality_duplicateNamePrefix();
 				profileErrorEmphasis = duplicateMatch[1] ?? '';
-				profileErrorSuffix = "' already exists";
+				profileErrorSuffix = m.settings_quality_duplicateNameSuffix();
 			}
 		} finally {
 			profileSaving = false;
@@ -216,7 +216,7 @@
 
 			await refreshAll();
 		} catch (e) {
-			profileError = e instanceof Error ? e.message : 'An unexpected error occurred';
+			profileError = e instanceof Error ? e.message : m.settings_general_unexpectedError();
 		} finally {
 			profileSaving = false;
 		}
@@ -252,7 +252,7 @@
 				});
 				if (!response.ok) {
 					const body = (await response.json().catch(() => ({}))) as { error?: string };
-					throw new Error(body.error ?? 'Could not set the default music profile');
+					throw new Error(body.error ?? m.settings_quality_failedToSetMusicDefault());
 				}
 			} else {
 				await updateScoringProfile({
@@ -324,7 +324,7 @@
 			await refreshAll();
 			closeFormatModal();
 		} catch (e) {
-			formatError = e instanceof Error ? e.message : 'An unexpected error occurred';
+			formatError = e instanceof Error ? e.message : m.settings_general_unexpectedError();
 		} finally {
 			formatSaving = false;
 		}

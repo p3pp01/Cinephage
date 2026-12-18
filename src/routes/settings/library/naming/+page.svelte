@@ -301,7 +301,7 @@
 				});
 			}
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Apply preset failed';
+			error = e instanceof Error ? e.message : m.settings_naming_applyPresetFailed();
 		}
 	}
 
@@ -323,7 +323,7 @@
 			success = true;
 			setTimeout(() => (success = false), 3000);
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Save preset failed';
+			error = e instanceof Error ? e.message : m.settings_naming_savePresetFailed();
 		} finally {
 			savingPreset = false;
 		}
@@ -351,7 +351,7 @@
 						selectedPresetId = '';
 					}
 				} catch (e) {
-					error = e instanceof Error ? e.message : 'Delete preset failed';
+					error = e instanceof Error ? e.message : m.settings_naming_deletePresetFailed();
 				}
 			}
 		};
@@ -466,7 +466,7 @@
 			success = true;
 			setTimeout(() => (success = false), 3000);
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Save failed';
+			error = e instanceof Error ? e.message : m.smartlists_editor_saveFailed();
 		} finally {
 			saving = false;
 		}
@@ -506,7 +506,7 @@
 			success = true;
 			setTimeout(() => (success = false), 3000);
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Reset failed';
+			error = e instanceof Error ? e.message : m.settings_naming_resetFailed();
 		} finally {
 			saving = false;
 		}
@@ -844,11 +844,13 @@
 								>
 									<Info class="mt-0.5 h-4 w-4 shrink-0 text-warning" />
 									<span
-										>Backslash <code class="rounded bg-base-300 px-1 font-mono text-xs">\</code> is
-										treated as an illegal character and will be <strong>stripped</strong> from
-										folder names, merging the segments into one. Use
-										<code class="rounded bg-base-300 px-1 font-mono text-xs">/</code> instead; it creates
-										subfolders correctly on all platforms.</span
+										>{m.settings_naming_backslashWarnBefore()}<code
+											class="rounded bg-base-300 px-1 font-mono text-xs">\</code
+										>{m.settings_naming_backslashWarnIllegal()}<strong
+											>{m.settings_naming_backslashWarnStripped()}</strong
+										>{m.settings_naming_backslashWarnMerge()}<code
+											class="rounded bg-base-300 px-1 font-mono text-xs">/</code
+										>{m.settings_naming_backslashWarnInstead()}</span
 									>
 								</div>
 							{:else}
@@ -857,10 +859,11 @@
 								>
 									<Info class="mt-0.5 h-4 w-4 shrink-0 text-info" />
 									<span
-										>Use <code class="rounded bg-base-300 px-1 font-mono text-xs">/</code> to create
-										subfolders; it works correctly on all platforms. Backslash
-										<code class="rounded bg-base-300 px-1 font-mono text-xs">\</code> is treated as an
-										illegal character and will be stripped from folder names.</span
+										>{m.settings_naming_slashHintUse()}<code
+											class="rounded bg-base-300 px-1 font-mono text-xs">/</code
+										>{m.settings_naming_slashHintSubfolders()}<code
+											class="rounded bg-base-300 px-1 font-mono text-xs">\</code
+										>{m.settings_naming_slashHintIllegal()}</span
 									>
 								</div>
 							{/if}
@@ -932,11 +935,13 @@
 								>
 									<Info class="mt-0.5 h-4 w-4 shrink-0 text-warning" />
 									<span
-										>Backslash <code class="rounded bg-base-300 px-1 font-mono text-xs">\</code> is
-										treated as an illegal character and will be <strong>stripped</strong> from
-										folder names, merging the segments into one. Use
-										<code class="rounded bg-base-300 px-1 font-mono text-xs">/</code> instead; it creates
-										subfolders correctly on all platforms.</span
+										>{m.settings_naming_backslashWarnBefore()}<code
+											class="rounded bg-base-300 px-1 font-mono text-xs">\</code
+										>{m.settings_naming_backslashWarnIllegal()}<strong
+											>{m.settings_naming_backslashWarnStripped()}</strong
+										>{m.settings_naming_backslashWarnMerge()}<code
+											class="rounded bg-base-300 px-1 font-mono text-xs">/</code
+										>{m.settings_naming_backslashWarnInstead()}</span
 									>
 								</div>
 							{:else}
@@ -945,10 +950,11 @@
 								>
 									<Info class="mt-0.5 h-4 w-4 shrink-0 text-info" />
 									<span
-										>Use <code class="rounded bg-base-300 px-1 font-mono text-xs">/</code> to create
-										subfolders; it works correctly on all platforms. Backslash
-										<code class="rounded bg-base-300 px-1 font-mono text-xs">\</code> is treated as an
-										illegal character and will be stripped from folder names.</span
+										>{m.settings_naming_slashHintUse()}<code
+											class="rounded bg-base-300 px-1 font-mono text-xs">/</code
+										>{m.settings_naming_slashHintSubfolders()}<code
+											class="rounded bg-base-300 px-1 font-mono text-xs">\</code
+										>{m.settings_naming_slashHintIllegal()}</span
 									>
 								</div>
 							{/if}
