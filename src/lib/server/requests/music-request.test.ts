@@ -237,3 +237,26 @@ describe('music requests', () => {
 		expect(row?.albumId).toBe('album-later');
 	});
 });
+
+describe('concurrent music requests from different users', () => {
+	it('accepts one request for an album and rejects the other as a duplicate', async () => {
+		const otherId = randomUUID();
+		testDb.db
+			.insert(user)
+			.values(
+				createTestUser({ id: otherId, username: 'other', email: 'o@test.local', role: 'user' })
+			)
+			.run();
+		const svc = getRequestService();
+
+		const outcomes = await Promise.allSettled([
+			svc.create(viewer(), { mediaType: 'music', mbid: MBID }),
+			svc.create({ id: otherId, role: 'user' as const }, { mediaType: 'music', mbid: MBID })
+		]);
+
+		expect(outcomes.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected']);
+		const rejected = outcomes.find((o) => o.status === 'rejected') as PromiseRejectedResult;
+		expect(rejected.reason).toMatchObject({ code: 'duplicate_request' });
+		expect(testDb.db.select().from(requests).where(eq(requests.mbid, MBID)).all()).toHaveLength(1);
+	});
+});

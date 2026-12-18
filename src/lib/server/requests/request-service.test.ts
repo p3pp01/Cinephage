@@ -953,5 +953,84 @@ function insertSeriesWithEpisodes(
 	}
 }
 
+describe('concurrent requests from different users', () => {
+	beforeEach(async () => {
+		// Earlier tests queue one-off series details; start from the default.
+		const { fetchSeriesDetails } = await import('#lib/server/library/LibraryAddService.js');
+		vi.mocked(fetchSeriesDetails)
+			.mockReset()
+			.mockImplementation(async () => seriesDetails as never);
+	});
+
+	function otherViewers(count: number) {
+		const ids = Array.from({ length: count }, () => randomUUID());
+		testDb.db
+			.insert(user)
+			.values(
+				ids.map((id) =>
+					createTestUser({ id, username: id, email: `${id}@test.local`, role: 'user' })
+				)
+			)
+			.run();
+		return ids.map((id) => ({ id, role: 'user' as const }));
+	}
+
+	it('accepts one request for a movie and rejects the others as duplicates', async () => {
+		const svc = getRequestService();
+		const actors = [viewer(), ...otherViewers(2)];
+
+		const outcomes = await Promise.allSettled(
+			actors.map((actor) => svc.create(actor, { mediaType: 'movie', tmdbId: 91244 }))
+		);
+
+		expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+		const rejected = outcomes.filter((o) => o.status === 'rejected');
+		expect(rejected).toHaveLength(2);
+		for (const r of rejected) {
+			expect((r as PromiseRejectedResult).reason).toMatchObject({ code: 'duplicate_request' });
+		}
+		const rows = testDb.db.select().from(requests).where(eq(requests.tmdbId, 91244)).all();
+		expect(rows).toHaveLength(1);
+	});
+
+	it('rejects an overlapping season request made at the same time by another user', async () => {
+		const svc = getRequestService();
+		const [other] = otherViewers(1);
+
+		const outcomes = await Promise.allSettled([
+			svc.create(viewer(), { mediaType: 'series', tmdbId: 77, seasons: [1, 2] }),
+			svc.create(other, { mediaType: 'series', tmdbId: 77, seasons: [2] })
+		]);
+
+		expect(outcomes.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected']);
+		expect(testDb.db.select().from(requests).where(eq(requests.tmdbId, 77)).all()).toHaveLength(1);
+	});
+
+	it('still accepts disjoint season requests made at the same time', async () => {
+		const svc = getRequestService();
+		const [other] = otherViewers(1);
+
+		const outcomes = await Promise.allSettled([
+			svc.create(viewer(), { mediaType: 'series', tmdbId: 77, seasons: [1] }),
+			svc.create(other, { mediaType: 'series', tmdbId: 77, seasons: [2] })
+		]);
+
+		expect(outcomes.map((o) => o.status)).toEqual(['fulfilled', 'fulfilled']);
+		expect(testDb.db.select().from(requests).where(eq(requests.tmdbId, 77)).all()).toHaveLength(2);
+	});
+
+	it('does not hold up requests for different titles', async () => {
+		const svc = getRequestService();
+		const [other] = otherViewers(1);
+
+		const outcomes = await Promise.allSettled([
+			svc.create(viewer(), { mediaType: 'movie', tmdbId: 1001 }),
+			svc.create(other, { mediaType: 'movie', tmdbId: 1002 })
+		]);
+
+		expect(outcomes.map((o) => o.status)).toEqual(['fulfilled', 'fulfilled']);
+	});
+});
+
 void rootFolders;
 void ACTIVE_REQUEST_STATUSES;
