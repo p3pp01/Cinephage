@@ -26,6 +26,7 @@ vi.mock('#lib/logging/index.js', () => ({
 
 vi.mock('fs/promises', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('fs/promises')>();
+	const path = await import('node:path');
 	return {
 		...actual,
 		link: vi
@@ -33,11 +34,17 @@ vi.mock('fs/promises', async (importOriginal) => {
 			.mockRejectedValue(
 				Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' })
 			),
-		rename: vi
-			.fn()
-			.mockRejectedValue(
-				Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' })
-			),
+		// A rename across directories stands in for a cross-device one; a rename
+		// within one directory (a finished partial file swapped into place) can
+		// never cross a filesystem, so it goes through.
+		rename: vi.fn(async (from: string, to: string) => {
+			if (path.dirname(from) !== path.dirname(to)) {
+				throw Object.assign(new Error('EXDEV: cross-device link not permitted'), {
+					code: 'EXDEV'
+				});
+			}
+			return actual.rename(from, to);
+		}),
 		copyFile: vi
 			.fn()
 			.mockRejectedValue(
