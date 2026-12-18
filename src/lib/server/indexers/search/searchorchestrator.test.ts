@@ -1308,6 +1308,46 @@ describe('SearchOrchestrator.filterBySeasonEpisode', () => {
 		expect(filtered[0].guid).toContain('episode-pointer::s01e08');
 		expect(filtered[0].title).toContain('Season 1 Episode 8 - ');
 	});
+	it('does not take a lone anime episode file as a pack fallback (Conan 626 for episode 26)', () => {
+		// "626" runs straight into "[720p]": the title must parse as absolute 626,
+		// not slip through unparsed and get grabbed for episode 26.
+		const releases = [
+			createRelease({ guid: 'dctp-626', title: '[DCTP]Detective Conan - 626[720p][FEA5531B].mp4' }),
+			createRelease({ guid: 'wave-26', title: 'Detective Conan - 26 [WAVE][ACD04F8B].mkv' })
+		];
+		const criteria = createTvCriteria({
+			searchSource: 'automatic',
+			isAnime: true,
+			season: 1,
+			episode: 26
+		});
+
+		const filtered = privateApi(orchestrator).filterBySeasonEpisode(releases, criteria, {
+			featuresByIndexer: featuresFor(releases)
+		});
+
+		expect(filtered.map((r) => r.guid)).toEqual(['wave-26']);
+	});
+
+	it('keeps unparsed anime packs as a fallback but drops unparsed single video files', () => {
+		const releases = [
+			createRelease({ guid: 'pack', title: '[Group] Detective Conan [01-08 END] 1080p' }),
+			createRelease({ guid: 'file', title: '[Group] Detective Conan Kaito Kid Special 1080p.mkv' })
+		];
+		const criteria = createTvCriteria({
+			searchSource: 'automatic',
+			isAnime: true,
+			season: 6,
+			episode: 26,
+			absoluteEpisode: 160
+		});
+
+		const filtered = privateApi(orchestrator).filterBySeasonEpisode(releases, criteria, {
+			featuresByIndexer: featuresFor(releases)
+		});
+
+		expect(filtered.map((r) => r.guid)).toEqual(['pack']);
+	});
 });
 
 describe('SearchOrchestrator.filterByIdOrTitleMatch', () => {

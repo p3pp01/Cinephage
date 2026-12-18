@@ -648,9 +648,12 @@ const EPISODE_PATTERNS: EpisodePattern[] = [
 			absoluteEpisode: parseInt(match[1], 10)
 		})
 	},
-	// - 045 or - 01v2 - anime style with dashes around number, optional version suffix
+	// - 045 or - 01v2 - anime style with dashes around number, optional version suffix.
+	// The number may run straight into a bracket tag or the file extension:
+	// "[DCTP]Detective Conan - 626[720p][FEA5531B].mp4". Unparsed, that title
+	// fell through to the anime pack fallback and was grabbed for S06E26.
 	{
-		pattern: /\s-\s(\d{2,4})(?:v\d+)?(?=\s|$)/,
+		pattern: /\s-\s(\d{2,4})(?:v\d+)?(?=\s|\[|\.(?:mkv|mp4|avi|m4v|webm|ts)$|$)/i,
 		skipInMovieMode: true,
 		extract: (match) => ({
 			absoluteEpisode: parseInt(match[1], 10)

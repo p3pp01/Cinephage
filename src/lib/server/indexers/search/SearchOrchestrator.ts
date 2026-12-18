@@ -250,6 +250,20 @@ interface SeasonEpisodeFilterContext {
 	airedEpisodeCount?: number;
 }
 
+/**
+ * A release whose title is a single video file name ("... - 626[720p].mp4")
+ * is one episode, never a pack. The anime pack fallback below takes releases
+ * the parser could not number; a lone file must not ride along with them.
+ */
+const SINGLE_VIDEO_FILE_TITLE = /\.(?:mkv|mp4|avi|m4v|webm|ts)$/i;
+
+function isAnimeUnparsedPackCandidate(release: ReleaseResult): boolean {
+	const cached = release as ReleaseResult & {
+		_parsedRelease?: ReturnType<typeof parseRelease>;
+	};
+	return !cached._parsedRelease?.episode && !SINGLE_VIDEO_FILE_TITLE.test(release.title.trim());
+}
+
 function getPositiveIntEnv(name: string, fallback: number): number {
 	const envValue = process.env[name];
 	if (!envValue) return fallback;
@@ -2068,12 +2082,7 @@ export class SearchOrchestrator {
 			// season/series packs rather than individual episodes, so include them and let
 			// the title filter reject releases that don't match the show name.
 			// The _parsedRelease cache is already populated by the parsedReleases map above.
-			const animeUnparsedReleases = releases.filter((release) => {
-				const cached = release as ReleaseResult & {
-					_parsedRelease?: ReturnType<typeof parseRelease>;
-				};
-				return !cached._parsedRelease?.episode;
-			});
+			const animeUnparsedReleases = releases.filter(isAnimeUnparsedPackCandidate);
 
 			return [...parsedMatches, ...animeUnparsedReleases];
 		}
@@ -2134,12 +2143,7 @@ export class SearchOrchestrator {
 			// parsedReleases. Surface them as a fallback when no individual episode file
 			// or parsed season pack is found; the title filter rejects wrong shows.
 			const animeUnparsedFallback = isAnimeSearch
-				? releases.filter((release) => {
-						const cached = release as ReleaseResult & {
-							_parsedRelease?: ReturnType<typeof parseRelease>;
-						};
-						return !cached._parsedRelease?.episode;
-					})
+				? releases.filter(isAnimeUnparsedPackCandidate)
 				: [];
 
 			if (isInteractiveSearch) {
