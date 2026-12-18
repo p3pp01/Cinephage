@@ -948,6 +948,28 @@ const TABLE_DEFINITIONS: string[] = [
 		"updated_at" text
 	)`,
 
+	`CREATE TABLE IF NOT EXISTS "search_jobs" (
+		"id" text PRIMARY KEY NOT NULL,
+		"movie_id" text REFERENCES "movies"("id") ON DELETE CASCADE,
+		"series_id" text REFERENCES "series"("id") ON DELETE CASCADE,
+		"source" text NOT NULL,
+		"request_id" text REFERENCES "requests"("id") ON DELETE SET NULL,
+		"priority" integer DEFAULT 0 NOT NULL,
+		"status" text DEFAULT 'queued' NOT NULL,
+		"attempt" integer DEFAULT 0 NOT NULL,
+		"max_attempts" integer DEFAULT 5 NOT NULL,
+		"next_attempt_at" text,
+		"cancel_requested" integer DEFAULT false NOT NULL,
+		"last_outcome" text,
+		"last_error" text,
+		"result" text,
+		"dedupe_key" text NOT NULL,
+		"created_at" text NOT NULL,
+		"started_at" text,
+		"completed_at" text,
+		"updated_at" text NOT NULL
+	)`,
+
 	`CREATE TABLE IF NOT EXISTS "download_queue" (
 		"id" text PRIMARY KEY NOT NULL,
 		"download_client_id" text NOT NULL REFERENCES "download_clients"("id") ON DELETE CASCADE,
@@ -2092,6 +2114,10 @@ const INDEX_DEFINITIONS: string[] = [
 	`CREATE INDEX IF NOT EXISTS "idx_library_jobs_type_status" ON "library_jobs" ("type", "status")`,
 	`CREATE INDEX IF NOT EXISTS "idx_library_jobs_root_status" ON "library_jobs" ("root_folder_id", "status")`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_library_jobs_active_dedupe" ON "library_jobs" ("dedupe_key") WHERE "dedupe_key" IS NOT NULL AND "status" IN ('queued','running')`,
+	`CREATE INDEX IF NOT EXISTS "idx_search_jobs_claim" ON "search_jobs" ("status", "priority", "next_attempt_at", "created_at")`,
+	`CREATE INDEX IF NOT EXISTS "idx_search_jobs_movie" ON "search_jobs" ("movie_id")`,
+	`CREATE INDEX IF NOT EXISTS "idx_search_jobs_series" ON "search_jobs" ("series_id")`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_search_jobs_queued_dedupe" ON "search_jobs" ("dedupe_key") WHERE "status" = 'queued'`,
 	`CREATE INDEX IF NOT EXISTS "idx_library_job_items_job_status" ON "library_job_items" ("job_id", "status")`,
 	`CREATE INDEX IF NOT EXISTS "idx_library_job_items_path" ON "library_job_items" ("path")`,
 	`CREATE INDEX IF NOT EXISTS "idx_download_queue_status" ON "download_queue" ("status")`,

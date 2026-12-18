@@ -166,8 +166,9 @@ type OrchestratorPrivateApi = {
 		indexer: IIndexer,
 		criteria: SearchCriteria,
 		timeout: number,
-		useTieredSearch: boolean
-	): Promise<{ error?: string }>;
+		useTieredSearch: boolean,
+		signal?: AbortSignal
+	): Promise<{ error?: string; results?: unknown[] }>;
 	statusTracker: {
 		recordSuccess: (...args: unknown[]) => Promise<void>;
 		recordFailure: (...args: unknown[]) => Promise<void>;
@@ -2677,5 +2678,97 @@ describe('automatic season search predicate', () => {
 				{ searchType: 'tv', season: 1, query: 'Show' }
 			)
 		).resolves.toBe(false);
+	});
+});
+
+describe('SearchOrchestrator - cancelling a search', () => {
+	function trackerMocks() {
+		return {
+			recordSuccess: vi.fn().mockResolvedValue(undefined),
+			recordFailure: vi.fn().mockResolvedValue(undefined),
+			recordQuotaExceeded: vi.fn().mockResolvedValue(undefined),
+			getStatusSync: vi.fn().mockReturnValue({ priority: 25 })
+		};
+	}
+
+	it('aborts the in-flight request and does not count it against the indexer', async () => {
+		const orchestrator = new SearchOrchestrator();
+		const api = privateApi(orchestrator);
+		const tracker = trackerMocks();
+		api.statusTracker = tracker;
+		let requestSignal: AbortSignal | undefined;
+		const indexer = buildIndexer({
+			search: (criteria) =>
+				new Promise<ReleaseResult[]>(() => {
+					requestSignal = criteria.signal;
+				})
+		});
+		const controller = new AbortController();
+
+		const pending = api.searchIndexer(
+			indexer,
+			createTvCriteria({ query: 'x' }),
+			60_000,
+			false,
+			controller.signal
+		);
+		await vi.waitFor(() => expect(requestSignal).toBeDefined());
+		controller.abort();
+		const result = await pending;
+
+		expect(requestSignal?.aborted).toBe(true);
+		expect(result.error).toBe('Search aborted: cancelled');
+		expect(tracker.recordFailure).not.toHaveBeenCalled();
+	});
+
+	it('does not query an indexer once the search was cancelled', async () => {
+		const orchestrator = new SearchOrchestrator();
+		const api = privateApi(orchestrator);
+		api.statusTracker = trackerMocks();
+		const search = vi.fn(async () => []);
+		const controller = new AbortController();
+		controller.abort();
+
+		const result = await api.searchIndexer(
+			buildIndexer({ search }),
+			createTvCriteria({ query: 'x' }),
+			5000,
+			false,
+			controller.signal
+		);
+
+		expect(search).not.toHaveBeenCalled();
+		expect(result.error).toBe('Search aborted: cancelled');
+	});
+
+	it('takes the signal of the queued search it runs in', async () => {
+		const { runInSearchJob } = await import('#lib/server/search-jobs/context.js');
+		const orchestrator = new SearchOrchestrator();
+		const controller = new AbortController();
+		controller.abort();
+		const search = vi.fn(async () => []);
+
+		const result = await runInSearchJob(controller.signal, () =>
+			orchestrator.search(
+				[
+					buildIndexer({
+						search,
+						capabilities: {
+							...mockCapabilities,
+							categories: new Map([[Category.TV_HD, 'TV/HD']])
+						}
+					})
+				],
+				createTvCriteria({ query: 'Show', season: 1 }),
+				{
+					respectEnabled: false,
+					respectBackoff: false,
+					useCache: false
+				}
+			)
+		);
+
+		expect(search).not.toHaveBeenCalled();
+		expect(result.indexerResults[0]?.error).toBe('Search aborted: cancelled');
 	});
 });

@@ -181,7 +181,8 @@ export const POST: RequestHandler = async ({ request }) => {
 						imdbId,
 						title: movieDetails.title,
 						year,
-						scoringProfileId
+						scoringProfileId,
+						source: 'bulk_add'
 					});
 				}
 			} catch (error) {

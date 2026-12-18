@@ -32,6 +32,7 @@ import { acquisitionService } from '#lib/server/acquisition/AcquisitionService.j
 import type { CreateIntentResult } from '#lib/server/acquisition/AcquisitionService.js';
 import { computeMovieQualitySlot } from '#lib/server/acquisition/slot-keys.js';
 import { parseRelease } from '#lib/server/indexers/parser/index.js';
+import { throwIfSearchJobCancelled } from '#lib/server/search-jobs/context.js';
 
 const logger = createChildLogger({ module: 'GrabService', logDomain: 'downloads' });
 
@@ -70,6 +71,9 @@ class GrabServiceImpl {
 	}
 
 	async grab(request: GrabRequest, opts?: { forceOverride?: boolean }): Promise<GrabResult> {
+		// A cancelled queued search must not send anything more to a download
+		// client; the check sits before the locks, never inside a grab.
+		throwIfSearchJobCancelled();
 		const infoHash = resolveInfoHash(
 			request.release.infoHash,
 			request.release.magnetUrl,

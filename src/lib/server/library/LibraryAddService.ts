@@ -6,7 +6,7 @@
  * - Root folder validation
  * - Scoring profile assignment
  * - Language profile assignment
- * - Search-on-add triggering
+ * - Search-on-add queueing
  */
 
 import { db } from '#lib/server/db/index.js';
@@ -14,12 +14,12 @@ import { rootFolders, series } from '#lib/server/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { tmdb } from '#lib/server/tmdb.js';
 import { qualityFilter } from '#lib/server/quality/index.js';
-import { searchOnAdd } from './searchOnAdd.js';
+import { recordManualSearchAttempt } from './searchOnAdd/manual-search-history.js';
+import { recordOnAddHistory } from '#lib/server/search-jobs/run-search-job.js';
 import {
-	recordManualSearchAttempt,
-	recordManualMultiItemResults
-} from './searchOnAdd/manual-search-history.js';
-import { SearchWorker, workerManager } from '#lib/server/workers/index.js';
+	searchJobService,
+	type SearchJobSource
+} from '#lib/server/search-jobs/SearchJobService.js';
 import { ValidationError, NotFoundError, ExternalServiceError } from '#lib/errors/index.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import { getEffectiveAnimeRootFolderEnforcement } from './anime-root-enforcement-settings.js';
@@ -58,6 +58,10 @@ export interface SearchOnAddResult {
 	triggered: boolean;
 	/** Set when no indexers are configured for automatic search */
 	searchWarning?: string;
+	/** The search waits in the persistent search queue. */
+	queued?: boolean;
+	/** Id of the queued search job. */
+	jobId?: string;
 }
 
 /**
@@ -222,35 +226,28 @@ export async function fetchSeriesDetails(tmdbId: number) {
 	}
 }
 
-/**
- * Write the outcome of an on-add search to the monitoring history, so a
- * search that failed (or never ran) when a title was added or a request was
- * approved shows up in the Searches tab. A history write must never fail the
- * search it describes.
- */
-async function recordOnAddHistory(
-	write: () => Promise<void>,
-	context: Record<string, unknown>
-): Promise<void> {
-	try {
-		await write();
-	} catch (err) {
-		logger.warn({ ...context, err }, '[LibraryAddService] Could not record on-add search');
-	}
+/** Where a search-on-add comes from: decides its place in the search queue. */
+export interface SearchOnAddOrigin {
+	source?: SearchJobSource;
+	requestId?: string | null;
 }
 
 /**
- * Trigger search-on-add for a movie with worker fallback
+ * Queue search-on-add for a movie. The search runs from the persistent search
+ * queue (UP-01): it waits for a free slot, survives restarts and is retried
+ * when no indexer could be reached.
  */
-export async function triggerMovieSearch(params: {
-	movieId: string;
-	tmdbId: number;
-	imdbId: string | null;
-	title: string;
-	year?: number;
-	scoringProfileId?: string;
-}): Promise<SearchOnAddResult> {
-	const { movieId, tmdbId, imdbId, title, year, scoringProfileId } = params;
+export async function triggerMovieSearch(
+	params: {
+		movieId: string;
+		tmdbId: number;
+		imdbId: string | null;
+		title: string;
+		year?: number;
+		scoringProfileId?: string;
+	} & SearchOnAddOrigin
+): Promise<SearchOnAddResult> {
+	const { movieId, scoringProfileId } = params;
 
 	const indexerManager = await getIndexerManager();
 	const availability = evaluateIndexerSearchAvailability(await indexerManager.getIndexers(), {
@@ -279,73 +276,26 @@ export async function triggerMovieSearch(params: {
 		return { triggered: false, searchWarning: availability.message };
 	}
 
-	async function runMovieSearch() {
-		const result = await searchOnAdd.searchForMovie({
-			movieId,
-			tmdbId,
-			imdbId,
-			title,
-			year,
-			scoringProfileId,
-			bypassMonitoring: true
-		});
-		await recordOnAddHistory(() => recordManualSearchAttempt({ movieId }, result, 'on_add'), {
-			movieId
-		});
-		return result;
-	}
-
-	const worker = new SearchWorker({
-		mediaType: 'movie',
-		mediaId: movieId,
-		title,
-		tmdbId,
-		searchFn: async () => {
-			const result = await runMovieSearch();
-			return {
-				searched: 1,
-				found: result.success ? 1 : 0,
-				grabbed: result.success ? 1 : 0
-			};
-		}
+	const { jobId } = searchJobService.enqueue({
+		movieId,
+		source: params.source ?? 'library_add',
+		requestId: params.requestId
 	});
-
-	try {
-		workerManager.spawnInBackground(worker);
-		return { triggered: true };
-	} catch (error) {
-		// Concurrency limit reached - fall back to fire and forget
-		logger.warn(
-			{
-				movieId,
-				error: error instanceof Error ? error.message : 'Unknown error'
-			},
-			'[LibraryAddService] Could not create search worker, running directly'
-		);
-
-		runMovieSearch().catch((e: unknown) => {
-			logger.warn(
-				{
-					movieId,
-					error: e instanceof Error ? e.message : 'Unknown error'
-				},
-				'[LibraryAddService] Background search failed for movie'
-			);
-		});
-
-		return { triggered: true };
-	}
+	return { triggered: true, queued: true, jobId };
 }
 
 /**
- * Trigger search-on-add for a series with worker fallback
+ * Queue search-on-add for a series (missing aired episodes, or a series-level
+ * search when none has aired yet). See triggerMovieSearch.
  */
-export async function triggerSeriesSearch(params: {
-	seriesId: string;
-	tmdbId: number;
-	title: string;
-}): Promise<SearchOnAddResult> {
-	const { seriesId, tmdbId, title } = params;
+export async function triggerSeriesSearch(
+	params: {
+		seriesId: string;
+		tmdbId: number;
+		title: string;
+	} & SearchOnAddOrigin
+): Promise<SearchOnAddResult> {
+	const { seriesId } = params;
 
 	const indexerManager = await getIndexerManager();
 	const seriesRow = await db.query.series.findFirst({
@@ -379,84 +329,10 @@ export async function triggerSeriesSearch(params: {
 		return { triggered: false, searchWarning: availability.message };
 	}
 
-	async function runSeriesSearch(): Promise<{ searched: number; found: number; grabbed: number }> {
-		const result = await searchOnAdd.searchForMissingEpisodes(seriesId);
-		if (result.results.length > 0) {
-			await recordOnAddHistory(
-				() => recordManualMultiItemResults(seriesId, result.results, 'on_add'),
-				{ seriesId }
-			);
-		}
-		if (result.summary.searched > 0) {
-			return {
-				searched: result.summary.searched,
-				found: result.summary.found,
-				grabbed: result.summary.grabbed
-			};
-		}
-
-		// No aired episodes found (e.g. newly-added series where all episodes are
-		// future-dated). Fall back to a broader series/pack search so the user
-		// gets a result even before individual episodes have aired.
-		logger.info(
-			{ seriesId, tmdbId, title },
-			'[LibraryAddService] No aired episodes for search-on-add; falling back to series-level search'
-		);
-		const seriesData = await db.query.series.findFirst({ where: eq(series.id, seriesId) });
-		if (!seriesData) {
-			return { searched: 0, found: 0, grabbed: 0 };
-		}
-		const broadResult = await searchOnAdd.searchForSeries({
-			seriesId,
-			tmdbId: seriesData.tmdbId,
-			tvdbId: seriesData.tvdbId,
-			imdbId: seriesData.imdbId,
-			title: seriesData.title,
-			year: seriesData.year ?? undefined,
-			scoringProfileId: seriesData.scoringProfileId ?? undefined,
-			bypassMonitoring: true
-		});
-		await recordOnAddHistory(() => recordManualSearchAttempt({ seriesId }, broadResult, 'on_add'), {
-			seriesId
-		});
-		return {
-			searched: 1,
-			found: broadResult.success ? 1 : 0,
-			grabbed: broadResult.success ? 1 : 0
-		};
-	}
-
-	const worker = new SearchWorker({
-		mediaType: 'series',
-		mediaId: seriesId,
-		title,
-		tmdbId,
-		searchFn: runSeriesSearch
+	const { jobId } = searchJobService.enqueue({
+		seriesId,
+		source: params.source ?? 'library_add',
+		requestId: params.requestId
 	});
-
-	try {
-		workerManager.spawnInBackground(worker);
-		return { triggered: true };
-	} catch (error) {
-		// Concurrency limit reached - fall back to fire and forget
-		logger.warn(
-			{
-				seriesId,
-				error: error instanceof Error ? error.message : 'Unknown error'
-			},
-			'[LibraryAddService] Could not create search worker, running directly'
-		);
-
-		runSeriesSearch().catch((err) => {
-			logger.warn(
-				{
-					seriesId,
-					error: err instanceof Error ? err.message : 'Unknown error'
-				},
-				'[LibraryAddService] Background search failed for series'
-			);
-		});
-
-		return { triggered: true };
-	}
+	return { triggered: true, queued: true, jobId };
 }

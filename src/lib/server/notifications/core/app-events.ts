@@ -475,6 +475,40 @@ export function publishFailureCapReached(params: {
 	);
 }
 
+/**
+ * A queued on-add search gave up: every attempt found no indexer it could
+ * reach (or failed outright). The title stays missing until the scheduled
+ * search or the user picks it up.
+ */
+export function publishSearchRetriesExhausted(params: {
+	movieId?: string | null;
+	seriesId?: string | null;
+	attempts: number;
+	error: string;
+}): void {
+	swallow(
+		'search_attention',
+		(async () => {
+			const media = params.movieId
+				? await movieRef(params.movieId)
+				: params.seriesId
+					? await seriesRef(params.seriesId)
+					: null;
+			await getNotificationDeliveryService().publish('search_attention', {
+				event: 'search_attention',
+				media: media ?? undefined,
+				attention: {
+					reason: 'retries_exhausted',
+					count: params.attempts,
+					error: params.error
+				},
+				link: await buildLink('/activity?tab=searches'),
+				summary: `Search on add gave up after ${params.attempts} attempts`
+			});
+		})()
+	);
+}
+
 /** A root folder's free space fell below the configured threshold. */
 export function publishLowDiskSpace(params: {
 	path: string;
