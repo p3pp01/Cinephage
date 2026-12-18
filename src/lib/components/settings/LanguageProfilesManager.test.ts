@@ -132,7 +132,9 @@ describe('language profile editor payload', () => {
 					preferOriginal: true,
 					languages: [],
 					mode: 'prefer' as const,
-					requireAll: false
+					requireAll: false,
+					upgradeUntil: null,
+					upgradeAllowLowerQuality: false
 				},
 				subtitles: [{ tag: 'en', variant: 'regular', accessibility: 'any' }],
 				cutoffRank: null,
@@ -181,6 +183,55 @@ describe('language profile editor payload', () => {
 
 		expect(screen.queryByText('Duplicate subtitle requirements are not allowed.')).toBeNull();
 		expect(screen.getByRole('button', { name: /create/i }).hasAttribute('disabled')).toBe(false);
+	});
+
+	it('sends the audio upgrade target and the lower-quality choice', async () => {
+		const italian = {
+			id: 'p3',
+			name: 'Italian',
+			audio: {
+				preferOriginal: false,
+				languages: ['it', 'en', 'original'],
+				mode: 'prefer' as const
+			},
+			subtitles: [{ tag: 'it', variant: 'regular' as const, accessibility: 'any' as const }],
+			cutoffRank: null,
+			minimumScore: 70,
+			upgradesAllowed: true
+		};
+		render(LanguageProfilesManager, { props: { profiles: [italian], defaultProfileId: null } });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Duplicate profile' }));
+		await fireEvent.change(screen.getByLabelText(/upgrade audio until/i), {
+			target: { value: 'it' }
+		});
+		await fireEvent.click(screen.getByLabelText(/accept lower quality/i));
+		await fireEvent.click(screen.getByRole('button', { name: /create/i }));
+
+		expect(createLanguageProfile).toHaveBeenCalledWith(
+			expect.objectContaining({
+				audio: expect.objectContaining({ upgradeUntil: 'it', upgradeAllowLowerQuality: true })
+			})
+		);
+	});
+
+	it('shows the audio upgrade target on the profile card', () => {
+		const italian = {
+			id: 'p3',
+			name: 'Italian',
+			audio: {
+				preferOriginal: false,
+				languages: ['it', 'en'],
+				mode: 'prefer' as const,
+				upgradeUntil: 'it'
+			},
+			subtitles: [{ tag: 'it', variant: 'regular' as const, accessibility: 'any' as const }],
+			cutoffRank: null,
+			minimumScore: 70,
+			upgradesAllowed: true
+		};
+		render(LanguageProfilesManager, { props: { profiles: [italian], defaultProfileId: null } });
+		expect(screen.getByText(/audio upgrades until italian/i)).toBeTruthy();
 	});
 
 	it('pre-fills a duplicated profile in add mode with a copy suffix', async () => {

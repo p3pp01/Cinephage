@@ -117,6 +117,80 @@ vi.mock('#lib/server/quality/index.js', () => ({
 	}
 }));
 
+const mockResolveAudio = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/languages/audio-preference-resolver.js', () => ({
+	resolveAudioPreferenceForItem: mockResolveAudio
+}));
+
+describe('audio upgrade target', () => {
+	beforeEach(() => {
+		mockResolveAudio.mockReset();
+		mockResolveAudio.mockResolvedValue({
+			preferOriginal: false,
+			languages: ['it', 'en', 'ja'],
+			originalLanguage: 'ja',
+			mode: 'prefer',
+			requireAll: false,
+			upgradeTarget: 'it'
+		});
+	});
+
+	it('accepts an Italian movie release of the same quality over English audio', async () => {
+		const context: MovieContext = {
+			movie: testMovie(),
+			existingFile: testMovieFile({
+				sceneName: 'Test.Movie.2024.1080p.WEB-DL.x264-GROUP',
+				mediaInfo: { audioLanguages: ['eng'] }
+			}),
+			profile: testProfile({ id: 'best', upgradesAllowed: true, minScoreIncrement: 100 })
+		};
+		const release: ReleaseCandidate = {
+			title: 'Test.Movie.2024.ITA.1080p.WEB-DL.x264-GROUP',
+			score: 0
+		};
+
+		const result = await new MovieUpgradeableSpecification().isSatisfied(context, release);
+		expect(result.accepted).toBe(true);
+		expect(mockResolveAudio).toHaveBeenCalledWith('movie', context.movie.id);
+	});
+
+	it('refuses an English dub of an original-language episode even when better', async () => {
+		const context: EpisodeContext = {
+			series: testSeries(),
+			episode: testEpisode(),
+			existingFile: testEpisodeFile({
+				sceneName: 'Show.S01E01.1080p.WEB-DL.x264-GROUP',
+				mediaInfo: { audioLanguages: ['jpn'] }
+			}),
+			profile: testProfile({ id: 'best', upgradesAllowed: true, minScoreIncrement: 100 })
+		};
+		const release: ReleaseCandidate = {
+			title: 'Show.S01E01.ENG.2160p.UHD.BluRay.REMUX-GROUP',
+			score: 0
+		};
+
+		const result = await new EpisodeUpgradeableSpecification().isSatisfied(context, release);
+		expect(result.accepted).toBe(false);
+		expect(result.reason).toContain('below the upgrade target');
+	});
+
+	it('does not look at the language profile when the file was never probed', async () => {
+		const context: MovieContext = {
+			movie: testMovie(),
+			existingFile: testMovieFile({ sceneName: 'Test.Movie.2024.1080p.WEB-DL.x264-GROUP' }),
+			profile: testProfile({ id: 'best', upgradesAllowed: true, minScoreIncrement: 100 })
+		};
+		const release: ReleaseCandidate = {
+			title: 'Test.Movie.2024.ITA.1080p.WEB-DL.x264-GROUP',
+			score: 0
+		};
+
+		const result = await new MovieUpgradeableSpecification().isSatisfied(context, release);
+		expect(result.accepted).toBe(false);
+		expect(mockResolveAudio).not.toHaveBeenCalled();
+	});
+});
+
 describe('MovieUpgradeableSpecification', () => {
 	let spec: MovieUpgradeableSpecification;
 

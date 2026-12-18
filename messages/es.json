@@ -6265,5 +6265,11 @@
 	"settings_languages_profiles_satisfiedByAudioAdd": "Añadir idioma de audio",
 	"settings_languages_profiles_satisfiedByAudioRemove": "Quitar {language}",
 	"settings_languages_profiles_satisfiedByAudioSummary": "no hace falta con audio en {languages}",
-	"settings_languages_profiles_satisfiedByAudioHelp": "Un requisito con idiomas de audio cuenta como cumplido cuando el audio medido del archivo (ffprobe) incluye uno de ellos. Los archivos aún sin medir siguen necesitando los subtítulos."
+	"settings_languages_profiles_satisfiedByAudioHelp": "Un requisito con idiomas de audio cuenta como cumplido cuando el audio medido del archivo (ffprobe) incluye uno de ellos. Los archivos aún sin medir siguen necesitando los subtítulos.",
+	"settings_languages_profiles_upgradeAudioUntil": "Mejorar el audio hasta",
+	"settings_languages_profiles_upgradeAudioNever": "Nunca",
+	"settings_languages_profiles_upgradeAudioUntilHint": "Los archivos cuyo audio medido está por debajo de este idioma pueden reemplazarse por una versión en este idioma, o en uno situado por encima, aunque no tenga mejor puntuación. Una versión en otro idioma por debajo nunca los reemplaza.",
+	"settings_languages_profiles_upgradeAudioAllowLowerQuality": "Aceptar menor calidad por el idioma",
+	"settings_languages_profiles_upgradeAudioAllowLowerQualityHint": "Una versión en el idioma objetivo puede reemplazar un archivo de mejor calidad, siempre que el perfil de calidad la acepte. Desactivado, debe ser al menos tan buena como el archivo actual.",
+	"settings_languages_profiles_upgradeAudioSummary": "Mejoras de audio hasta {language}"
 }

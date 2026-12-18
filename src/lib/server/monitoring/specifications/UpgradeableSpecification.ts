@@ -8,6 +8,7 @@
  * 1. Profile allows upgrades
  * 2. Score improvement meets minimum increment
  * 3. New score doesn't exceed upgradeUntilScore cutoff
+ * 4. The language profile's audio-upgrade target (`languages/audio-upgrade.ts`)
  */
 
 import { isUpgrade } from '#lib/server/scoring/scorer.js';
@@ -22,6 +23,39 @@ import type {
 import { reject, accept, RejectionReason } from './types.js';
 import type { ScoringProfile } from '#lib/server/scoring/types.js';
 import { buildExistingAttrs } from './utils.js';
+import { probedAudioLanguages, type ExistingFileRecord } from '#lib/server/scoring/utils.js';
+import { extractAudioLanguages } from '#lib/server/indexers/parser/patterns/language.js';
+import { resolveAudioPreferenceForItem } from '#lib/server/languages/audio-preference-resolver.js';
+import {
+	evaluateAudioUpgrade,
+	type AudioUpgradeDecision
+} from '#lib/server/languages/audio-upgrade.js';
+
+/**
+ * The audio-upgrade rule for one file: resolved only when the file has
+ * probed audio, since a file without probe data is never upgraded for its
+ * language.
+ */
+async function audioUpgradeDecision(
+	mediaType: 'movie' | 'series',
+	itemId: string,
+	existingFile: ExistingFileRecord,
+	releaseTitle: string,
+	comparison: Parameters<typeof evaluateAudioUpgrade>[0]['comparison'],
+	preventDowngrades: boolean
+): Promise<AudioUpgradeDecision> {
+	const probed = probedAudioLanguages(existingFile);
+	if (probed.length === 0) return { kind: 'not-applicable' };
+	const preference = await resolveAudioPreferenceForItem(mediaType, itemId);
+	if (!preference.upgradeTarget) return { kind: 'not-applicable' };
+	return evaluateAudioUpgrade({
+		preference,
+		probedAudioLanguages: probed,
+		releaseLanguages: extractAudioLanguages(releaseTitle).languages,
+		comparison,
+		preventDowngrades
+	});
+}
 
 /**
  * Check if a release is an upgrade for a movie
@@ -94,6 +128,17 @@ export class MovieUpgradeableSpecification implements IMonitoringSpecification<M
 			existingProtocol,
 			candidateProtocol
 		});
+
+		const audioDecision = await audioUpgradeDecision(
+			'movie',
+			context.movie.id,
+			context.existingFile,
+			release.title,
+			comparison,
+			fullProfile.preventDowngrades === true
+		);
+		if (audioDecision.kind === 'accept') return accept();
+		if (audioDecision.kind === 'reject') return reject(audioDecision.reason);
 
 		if (!comparison.isUpgrade) {
 			// Determine specific reason
@@ -186,6 +231,17 @@ export class EpisodeUpgradeableSpecification implements IMonitoringSpecification
 			existingProtocol,
 			candidateProtocol
 		});
+
+		const audioDecision = await audioUpgradeDecision(
+			'series',
+			context.series.id,
+			context.existingFile,
+			release.title,
+			comparisonE,
+			fullProfile.preventDowngrades === true
+		);
+		if (audioDecision.kind === 'accept') return accept();
+		if (audioDecision.kind === 'reject') return reject(audioDecision.reason);
 
 		if (!comparisonE.isUpgrade) {
 			// Determine specific reason

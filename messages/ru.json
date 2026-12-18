@@ -6265,5 +6265,11 @@
 	"settings_languages_profiles_satisfiedByAudioAdd": "Добавить язык аудио",
 	"settings_languages_profiles_satisfiedByAudioRemove": "Удалить {language}",
 	"settings_languages_profiles_satisfiedByAudioSummary": "не нужны при аудио на {languages}",
-	"settings_languages_profiles_satisfiedByAudioHelp": "Требование с языками аудио считается выполненным, если измеренное аудио файла (ffprobe) содержит один из них. Для ещё не измеренных файлов субтитры по-прежнему нужны."
+	"settings_languages_profiles_satisfiedByAudioHelp": "Требование с языками аудио считается выполненным, если измеренное аудио файла (ffprobe) содержит один из них. Для ещё не измеренных файлов субтитры по-прежнему нужны.",
+	"settings_languages_profiles_upgradeAudioUntil": "Улучшать аудио до",
+	"settings_languages_profiles_upgradeAudioNever": "Никогда",
+	"settings_languages_profiles_upgradeAudioUntilHint": "Файлы, чья измеренная звуковая дорожка ниже этого языка, могут быть заменены релизом на этом языке или на языке выше в списке, даже без лучшей оценки. Релиз на другом языке ниже в списке никогда их не заменяет.",
+	"settings_languages_profiles_upgradeAudioAllowLowerQuality": "Допускать более низкое качество ради языка",
+	"settings_languages_profiles_upgradeAudioAllowLowerQualityHint": "Релиз на целевом языке может заменить файл лучшего качества, если профиль качества его принимает. Если выключено, он должен быть не хуже текущего файла.",
+	"settings_languages_profiles_upgradeAudioSummary": "Улучшение аудио до {language}"
 }

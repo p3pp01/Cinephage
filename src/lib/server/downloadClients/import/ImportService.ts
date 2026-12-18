@@ -67,6 +67,7 @@ import {
 	recalculateMovieShortfall,
 	recalculateShortfallForEpisode
 } from '#lib/server/languages/language-shortfall.js';
+import { blocklistContradictedAudioClaim } from '#lib/server/languages/audio-claim-guard.js';
 import {
 	NamingService,
 	releaseToNamingInfo,
@@ -1743,6 +1744,19 @@ export class ImportService extends EventEmitter {
 		// Audio-language verification (phase D): compare probed audio against
 		// the effective preference and maintain the shortfall flag.
 		await recalculateMovieShortfall(movie.id);
+		// A title that claimed the profile's audio-upgrade target but probed
+		// below it lied: keep the next upgrade search from grabbing it again.
+		await blocklistContradictedAudioClaim(
+			{
+				title: queueItem.title,
+				infoHash: queueItem.infoHash,
+				indexerId: queueItem.indexerId,
+				size: queueItem.size,
+				protocol: queueItem.protocol,
+				movieId: movie.id
+			},
+			mediaInfo
+		);
 
 		result.totalSize = transferResult.sizeBytes || 0;
 		result.success = true;
@@ -2823,6 +2837,18 @@ export class ImportService extends EventEmitter {
 		// Audio-language verification (phase D): episode files carry the
 		// evidence; the flag lives on the owning series.
 		await recalculateShortfallForEpisode(episodeIds[0]);
+		await blocklistContradictedAudioClaim(
+			{
+				title: queueItem.title,
+				infoHash: queueItem.infoHash,
+				indexerId: queueItem.indexerId,
+				size: queueItem.size,
+				protocol: queueItem.protocol,
+				seriesId: seriesData.id,
+				episodeIds
+			},
+			mediaInfo
+		);
 
 		// Emit event for SSE clients and buffer for replay
 		const episodeEvent = {

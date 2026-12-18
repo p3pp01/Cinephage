@@ -60,6 +60,9 @@
 	let formAudioLanguages = $state<string[]>([]);
 	let formAudioMode = $state<'prefer' | 'require'>('prefer');
 	let formAudioRequireAll = $state(false);
+	/** Entry of the audio list to keep upgrading toward; null = never. */
+	let formAudioUpgradeUntil = $state<string | null>(null);
+	let formAudioUpgradeAllowLowerQuality = $state(false);
 	let formSubtitles = $state<SubtitleRequirement[]>([]);
 	let formCutoffRank = $state<number | null>(null);
 	let formMinimumScore = $state(70);
@@ -97,6 +100,8 @@
 			formAudioLanguages = [...(source.audio?.languages ?? [])];
 			formAudioMode = source.audio?.mode ?? 'prefer';
 			formAudioRequireAll = source.audio?.requireAll ?? false;
+			formAudioUpgradeUntil = source.audio?.upgradeUntil ?? null;
+			formAudioUpgradeAllowLowerQuality = source.audio?.upgradeAllowLowerQuality ?? false;
 			formSubtitles = (source.subtitles ?? []).map((requirement) => ({ ...requirement }));
 			formCutoffRank = source.cutoffRank ?? null;
 			formMinimumScore = source.minimumScore ?? 70;
@@ -107,6 +112,8 @@
 			formAudioLanguages = [];
 			formAudioMode = 'prefer';
 			formAudioRequireAll = false;
+			formAudioUpgradeUntil = null;
+			formAudioUpgradeAllowLowerQuality = false;
 			formSubtitles = [{ tag: 'en', variant: 'regular', accessibility: 'any' }];
 			formCutoffRank = null;
 			formMinimumScore = 70;
@@ -170,10 +177,24 @@
 
 	function removeAudioLanguage(index: number) {
 		formAudioLanguages = formAudioLanguages.filter((_, i) => i !== index);
+		if (formAudioUpgradeUntil && !formAudioLanguages.includes(formAudioUpgradeUntil)) {
+			formAudioUpgradeUntil = null;
+		}
 	}
 
 	function updateAudioLanguage(index: number, value: string) {
+		const previous = formAudioLanguages[index];
 		formAudioLanguages = formAudioLanguages.map((code, i) => (i === index ? value : code));
+		// The upgrade target follows its list entry when that entry changes language.
+		if (formAudioUpgradeUntil === previous && !formAudioLanguages.includes(previous)) {
+			formAudioUpgradeUntil = value;
+		}
+	}
+
+	function audioEntryLabel(code: string): string {
+		return code === ORIGINAL_AUDIO_LANGUAGE
+			? m.settings_languages_profiles_originalLanguageOption()
+			: (LANGUAGES.find((lang) => lang.code === code)?.name ?? code);
 	}
 
 	function moveAudioLanguage(index: number, direction: -1 | 1) {
@@ -203,13 +224,19 @@
 
 		saving = true;
 		try {
+			const upgradeUntil =
+				formAudioUpgradeUntil && formAudioLanguages.includes(formAudioUpgradeUntil)
+					? formAudioUpgradeUntil
+					: null;
 			const payload = {
 				name: formName.trim(),
 				audio: {
 					preferOriginal: formAudioPreferOriginal,
 					languages: formAudioLanguages,
 					mode: formAudioMode,
-					requireAll: formAudioRequireAll
+					requireAll: formAudioRequireAll,
+					upgradeUntil,
+					upgradeAllowLowerQuality: upgradeUntil !== null && formAudioUpgradeAllowLowerQuality
 				},
 				subtitles: formSubtitles,
 				cutoffRank: formCutoffRank,
@@ -547,6 +574,47 @@
 						</div>
 					</div>
 				{/each}
+				{#if formAudioLanguages.length > 0}
+					<div class="space-y-1.5 pt-2">
+						<label class="flex flex-wrap items-center gap-2 text-sm" for="audioUpgradeUntil">
+							<span>{m.settings_languages_profiles_upgradeAudioUntil()}</span>
+							<select
+								id="audioUpgradeUntil"
+								class="select-bordered select w-44 select-xs"
+								value={formAudioUpgradeUntil ?? ''}
+								onchange={(e) => (formAudioUpgradeUntil = e.currentTarget.value || null)}
+								disabled={!formUpgradesAllowed}
+							>
+								<option value="">{m.settings_languages_profiles_upgradeAudioNever()}</option>
+								{#each formAudioLanguages as code, i (i)}
+									{#if formAudioLanguages.indexOf(code) === i}
+										<option value={code}>{audioEntryLabel(code)}</option>
+									{/if}
+								{/each}
+							</select>
+						</label>
+						<p class="text-xs text-base-content/50">
+							{m.settings_languages_profiles_upgradeAudioUntilHint()}
+						</p>
+						{#if formAudioUpgradeUntil && formUpgradesAllowed}
+							<label
+								class="flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-base-200/50"
+							>
+								<input
+									type="checkbox"
+									class="checkbox mt-0.5 checkbox-sm checkbox-primary"
+									bind:checked={formAudioUpgradeAllowLowerQuality}
+								/>
+								<span class="text-sm">
+									{m.settings_languages_profiles_upgradeAudioAllowLowerQuality()}
+									<span class="block text-xs text-base-content/60">
+										{m.settings_languages_profiles_upgradeAudioAllowLowerQualityHint()}
+									</span>
+								</span>
+							</label>
+						{/if}
+					</div>
+				{/if}
 			</div>
 
 			<div class="space-y-2">

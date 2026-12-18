@@ -6265,5 +6265,11 @@
 	"settings_languages_profiles_satisfiedByAudioAdd": "Tonsprache hinzufügen",
 	"settings_languages_profiles_satisfiedByAudioRemove": "{language} entfernen",
 	"settings_languages_profiles_satisfiedByAudioSummary": "nicht nötig bei Ton in {languages}",
-	"settings_languages_profiles_satisfiedByAudioHelp": "Eine Anforderung mit Tonsprachen gilt als erfüllt, wenn der gemessene Ton der Datei (ffprobe) eine davon enthält. Noch nicht gemessene Dateien brauchen die Untertitel weiterhin."
+	"settings_languages_profiles_satisfiedByAudioHelp": "Eine Anforderung mit Tonsprachen gilt als erfüllt, wenn der gemessene Ton der Datei (ffprobe) eine davon enthält. Noch nicht gemessene Dateien brauchen die Untertitel weiterhin.",
+	"settings_languages_profiles_upgradeAudioUntil": "Audio aktualisieren bis",
+	"settings_languages_profiles_upgradeAudioNever": "Nie",
+	"settings_languages_profiles_upgradeAudioUntilHint": "Dateien, deren gemessene Tonspur unter dieser Sprache liegt, können durch ein Release in dieser Sprache oder einer höher eingestuften ersetzt werden, auch ohne bessere Bewertung. Ein Release in einer anderen, niedriger eingestuften Sprache ersetzt sie nie.",
+	"settings_languages_profiles_upgradeAudioAllowLowerQuality": "Für die Sprache geringere Qualität akzeptieren",
+	"settings_languages_profiles_upgradeAudioAllowLowerQualityHint": "Ein Release in der Zielsprache darf eine Datei mit besserer Qualität ersetzen, solange das Qualitätsprofil es akzeptiert. Ausgeschaltet muss es mindestens so gut sein wie die aktuelle Datei.",
+	"settings_languages_profiles_upgradeAudioSummary": "Audio-Upgrades bis {language}"
 }

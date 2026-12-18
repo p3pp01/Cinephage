@@ -198,6 +198,16 @@
 													.join(', ')}
 											{/if}
 										</span>
+										{#if profile.audio?.upgradeUntil && profile.upgradesAllowed}
+											<span class="badge badge-ghost badge-sm">
+												{m.settings_languages_profiles_upgradeAudioSummary({
+													language:
+														profile.audio.upgradeUntil === ORIGINAL_AUDIO_LANGUAGE
+															? m.settings_languages_profiles_originalLanguageOption()
+															: getLanguageName(profile.audio.upgradeUntil)
+												})}
+											</span>
+										{/if}
 										{#if profile.audio?.mode === 'require'}
 											<span
 												class="badge badge-sm badge-warning"

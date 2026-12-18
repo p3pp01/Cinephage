@@ -11,8 +11,42 @@ vi.mock('#lib/server/scoring/scorer.js', () => ({
 }));
 
 vi.mock('#lib/server/scoring/utils.js', () => ({
-	buildExistingAttrs: mockBuildExistingAttrs
+	buildExistingAttrs: mockBuildExistingAttrs,
+	probedAudioLanguages: (file: ExistingFile) => file.mediaInfo?.audioLanguages ?? []
 }));
+
+const mockResolveAudio = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/languages/audio-preference-resolver.js', () => ({
+	resolveAudioPreferenceForItem: mockResolveAudio
+}));
+
+/** Italian Anime with "upgrade audio until Italian"; the original is Japanese. */
+const ITALIAN_TARGET = {
+	preferOriginal: false,
+	languages: ['it', 'en', 'ja'],
+	originalLanguage: 'ja',
+	mode: 'prefer',
+	requireAll: false,
+	upgradeTarget: 'it'
+};
+
+function comparison(existing: number, candidate: number, isUpgrade = candidate > existing) {
+	const result = (totalScore: number) => ({
+		totalScore,
+		resolution: '1080p',
+		matchedFormats: [],
+		meetsMinimum: true,
+		isBanned: false,
+		sizeRejected: false,
+		protocolRejected: false
+	});
+	return {
+		isUpgrade,
+		improvement: candidate - existing,
+		existing: result(existing),
+		candidate: result(candidate)
+	};
+}
 
 function makeProfile(overrides = {}) {
 	return {
@@ -298,6 +332,133 @@ describe('UpgradeStage', () => {
 			const result = await stage.evaluate(ctx);
 			expect(result.accepted).toBe(false);
 			expect(ctx.computed.upgradeStatus).toBe('rejected');
+		});
+	});
+
+	describe('evaluate - audio upgrade target', () => {
+		beforeEach(() => {
+			mockResolveAudio.mockResolvedValue(ITALIAN_TARGET);
+		});
+
+		it('takes an Italian release over an English file at equal quality', async () => {
+			const existing: ExistingFile = {
+				id: 'f1',
+				relativePath: '/movies/movie.mkv',
+				mediaInfo: { audioLanguages: ['en'] }
+			};
+			mockIsUpgrade.mockReturnValue(comparison(100, 100, false));
+
+			const ctx = makeGrabDecisionContext({
+				existingFiles: [existing],
+				release: {
+					title: 'Movie.2024.ITA.1080p.WEB-DL.x264',
+					size: 5_000_000_000,
+					indexerName: 'x',
+					protocol: 'torrent'
+				}
+			});
+			const result = await stage.evaluate(ctx);
+			expect(result.accepted).toBe(true);
+			expect(result.details?.audioUpgrade).toBe(true);
+			expect(ctx.computed.upgradeStatus).toBe('upgrade');
+			expect(mockResolveAudio).toHaveBeenCalledWith('movie', 'movie-1');
+		});
+
+		it('never swaps an original-language file for an English dub', async () => {
+			const existing: ExistingFile = {
+				id: 'f1',
+				relativePath: '/show/s01e01.mkv',
+				mediaInfo: { audioLanguages: ['ja'] }
+			};
+			mockIsUpgrade.mockReturnValue(comparison(100, 180));
+
+			const ctx = makeGrabDecisionContext({
+				target: { type: 'episode', episodeId: 'e1', seriesId: 's1' },
+				existingFiles: [existing],
+				release: {
+					title: 'Show.S01E01.ENG.1080p.WEB-DL',
+					size: 1_000_000_000,
+					indexerName: 'x',
+					protocol: 'torrent'
+				}
+			});
+			const result = await stage.evaluate(ctx);
+			expect(result.accepted).toBe(false);
+			expect(mockResolveAudio).toHaveBeenCalledWith('series', 's1');
+		});
+
+		it('does not resolve the profile for files without probe data', async () => {
+			const existing: ExistingFile = { id: 'f1', relativePath: '/movies/movie.mkv' };
+			mockIsUpgrade.mockReturnValue(comparison(100, 100, false));
+
+			const ctx = makeGrabDecisionContext({ existingFiles: [existing] });
+			const result = await stage.evaluate(ctx);
+			expect(result.accepted).toBe(false);
+			expect(mockResolveAudio).not.toHaveBeenCalled();
+		});
+
+		it('accepts an Italian season pack over original-language episodes', async () => {
+			const files: ExistingFile[] = [
+				{
+					id: 'f1',
+					relativePath: '/s/e1.mkv',
+					episodeIds: ['e1'],
+					mediaInfo: { audioLanguages: ['ja'] }
+				},
+				{
+					id: 'f2',
+					relativePath: '/s/e2.mkv',
+					episodeIds: ['e2'],
+					mediaInfo: { audioLanguages: ['ja'] }
+				}
+			];
+			mockIsUpgrade.mockReturnValue(comparison(100, 100, false));
+
+			const ctx = makeGrabDecisionContext({
+				target: { type: 'season', seriesId: 's1', seasonNumber: 1, episodeIds: ['e1', 'e2'] },
+				existingFiles: files,
+				release: {
+					title: 'Show.S01.ITA.1080p.WEB-DL',
+					size: 9_000_000_000,
+					indexerName: 'x',
+					protocol: 'torrent'
+				}
+			});
+			const result = await stage.evaluate(ctx);
+			expect(result.accepted).toBe(true);
+		});
+
+		it('rejects a pack that would move any episode to a language below the target', async () => {
+			const files: ExistingFile[] = [
+				{
+					id: 'f1',
+					relativePath: '/s/e1.mkv',
+					episodeIds: ['e1'],
+					mediaInfo: { audioLanguages: ['ja'] }
+				},
+				{ id: 'f2', relativePath: '/s/e2.mkv', episodeIds: ['e2'] },
+				{ id: 'f3', relativePath: '/s/e3.mkv', episodeIds: ['e3'] }
+			];
+			mockIsUpgrade.mockReturnValue(comparison(100, 150));
+
+			const ctx = makeGrabDecisionContext({
+				target: {
+					type: 'season',
+					seriesId: 's1',
+					seasonNumber: 1,
+					episodeIds: ['e1', 'e2', 'e3']
+				},
+				existingFiles: files,
+				release: {
+					title: 'Show.S01.ENG.2160p.WEB-DL',
+					size: 9_000_000_000,
+					indexerName: 'x',
+					protocol: 'torrent'
+				}
+			});
+			const result = await stage.evaluate(ctx);
+			expect(result.accepted).toBe(false);
+			expect(result.reason).toContain('below the upgrade target');
 		});
 	});
 });
