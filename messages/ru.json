@@ -6257,5 +6257,13 @@
 	"requests_modalTitleAlbum": "Запросить альбом",
 	"requests_errorQuotaMusic": "Превышена квота запросов музыки",
 	"requestsSettings_autoApproveMusic": "Автоматически одобрять запросы музыки",
-	"requestsSettings_musicQuota": "Квота музыки"
+	"requestsSettings_musicQuota": "Квота музыки",
+	"settings_languages_profiles_originalLanguageOption": "Оригинальный язык",
+	"settings_languages_profiles_originalLanguageHint": "«Оригинальный язык» означает собственный оригинальный язык каждого тайтла (японский для аниме, корейский для корейского фильма) на этой позиции в порядке.",
+	"settings_languages_profiles_preferOriginalIgnored": "Не используется: список уже задаёт место оригинального языка.",
+	"settings_languages_profiles_satisfiedByAudioLabel": "Не нужны, если аудио на:",
+	"settings_languages_profiles_satisfiedByAudioAdd": "Добавить язык аудио",
+	"settings_languages_profiles_satisfiedByAudioRemove": "Удалить {language}",
+	"settings_languages_profiles_satisfiedByAudioSummary": "не нужны при аудио на {languages}",
+	"settings_languages_profiles_satisfiedByAudioHelp": "Требование с языками аудио считается выполненным, если измеренное аудио файла (ffprobe) содержит один из них. Для ещё не измеренных файлов субтитры по-прежнему нужны."
 }

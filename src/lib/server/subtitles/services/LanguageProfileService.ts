@@ -15,10 +15,12 @@
 
 import { db } from '#lib/server/db/index.js';
 import {
+	episodeFiles,
 	episodes,
 	languageProfiles,
 	languageSettings,
 	libraries,
+	movieFiles,
 	movies,
 	series,
 	smartLists,
@@ -56,6 +58,25 @@ function requirementLimit(
 	return cutoffIndex === null ? requirements.length : cutoffIndex + 1;
 }
 import type { SubtitleStatus } from '../types';
+
+/** Whether any requirement could be covered by the file's audio. */
+function anyCoverableByAudio(requirements: SubtitleRequirement[]): boolean {
+	return requirements.some((requirement) => (requirement.satisfiedByAudio?.length ?? 0) > 0);
+}
+
+/** Usable probed audio languages across media-info blobs (`und` and blanks dropped). */
+function probedAudioOf(
+	mediaInfos: Array<{ audioLanguages?: string[] } | null | undefined>
+): string[] {
+	const languages = new Set<string>();
+	for (const info of mediaInfos) {
+		for (const tag of info?.audioLanguages ?? []) {
+			const trimmed = typeof tag === 'string' ? tag.trim().toLowerCase() : '';
+			if (trimmed !== '' && trimmed !== 'und') languages.add(trimmed);
+		}
+	}
+	return [...languages];
+}
 import { normalizeLanguageCode } from '#lib/shared/languages.js';
 import type {
 	AudioPreference,
@@ -64,7 +85,11 @@ import type {
 	EpisodeSubtitleCounts,
 	SubtitleRequirement
 } from '#lib/shared/language-profile.js';
-import { DEFAULT_MINIMUM_SCORE, requirementKey } from '#lib/shared/language-profile.js';
+import {
+	DEFAULT_MINIMUM_SCORE,
+	isRequirementCoveredByAudio,
+	requirementKey
+} from '#lib/shared/language-profile.js';
 import { matchesRequirement } from '../requirement-matcher.js';
 import { resolveStoredSubtitlePaths } from '../subtitle-paths.js';
 import { LanguageSettingsService } from './LanguageSettingsService.js';
@@ -132,6 +157,11 @@ export function parseSubtitleRequirements(
 		const raw = entry as Record<string, unknown>;
 		if (typeof raw.tag !== 'string' || raw.tag.trim() === '') continue;
 
+		const satisfiedByAudio = Array.isArray(raw.satisfiedByAudio)
+			? raw.satisfiedByAudio.filter(
+					(tag): tag is string => typeof tag === 'string' && tag.trim() !== ''
+				)
+			: [];
 		requirements.push({
 			tag: raw.tag.trim(),
 			variant:
@@ -141,7 +171,8 @@ export function parseSubtitleRequirements(
 			accessibility:
 				typeof raw.accessibility === 'string' && ACCESSIBILITIES.has(raw.accessibility)
 					? (raw.accessibility as SubtitleRequirement['accessibility'])
-					: 'any'
+					: 'any',
+			...(satisfiedByAudio.length > 0 ? { satisfiedByAudio } : {})
 		});
 	}
 	return requirements;
@@ -635,7 +666,13 @@ export class LanguageProfileService {
 			.from(subtitles)
 			.where(eq(subtitles.movieId, movieId));
 
-		return this.calculateStatus(effective.requirements, existingSubtitles, cutoffOf(effective));
+		return this.calculateStatus(
+			effective.requirements,
+			existingSubtitles,
+			cutoffOf(effective),
+			existsSync,
+			await this.loadMovieAudioLanguages(movieId, effective.requirements)
+		);
 	}
 
 	/**
@@ -653,7 +690,13 @@ export class LanguageProfileService {
 			.from(subtitles)
 			.where(eq(subtitles.episodeId, episodeId));
 
-		return this.calculateStatus(effective.requirements, existingSubtitles, cutoffOf(effective));
+		return this.calculateStatus(
+			effective.requirements,
+			existingSubtitles,
+			cutoffOf(effective),
+			existsSync,
+			await this.loadEpisodeAudioLanguages(episodeId, effective.requirements)
+		);
 	}
 
 	/**
@@ -704,6 +747,11 @@ export class LanguageProfileService {
 			rowsByEpisode.set(row.episodeId ?? '', list);
 		}
 
+		const audioByEpisode = await this.loadSeriesEpisodeAudioLanguages(seriesId, [
+			...(base?.requirements ?? []),
+			...seriesEpisodes.flatMap((episode) => episode.subtitleRequirementsOverride ?? [])
+		]);
+
 		const missing: string[] = [];
 
 		for (const episode of seriesEpisodes) {
@@ -721,7 +769,9 @@ export class LanguageProfileService {
 			const status = await this.calculateStatus(
 				requirements,
 				rowsByEpisode.get(episode.id) ?? [],
-				cutoff
+				cutoff,
+				existsSync,
+				audioByEpisode.get(episode.id) ?? []
 			);
 			if (!status.satisfied && status.missing.length > 0) {
 				missing.push(episode.id);
@@ -753,12 +803,15 @@ export class LanguageProfileService {
 	 * @param existingSubtitles - External subtitle files from the subtitles table
 	 * @param cutoff - Whether profile cutoff semantics apply, and at which rank
 	 * @param exists - File-existence predicate (defaults to fs.existsSync)
+	 * @param probedAudio - The media file's probed audio languages; a
+	 *   requirement whose `satisfiedByAudio` matches one counts as satisfied
 	 */
 	private async calculateStatus(
 		requirements: SubtitleRequirement[],
 		existingSubtitles: Array<typeof subtitles.$inferSelect>,
 		cutoff: { rank: number | null; applies: boolean },
-		exists: (path: string) => boolean = existsSync
+		exists: (path: string) => boolean = existsSync,
+		probedAudio: readonly string[] = []
 	): Promise<SubtitleStatus> {
 		const external = existingSubtitles.filter((sub) => this.isExternalSubtitleRecord(sub));
 		const resolvedPaths = await resolveStoredSubtitlePaths(external);
@@ -768,7 +821,8 @@ export class LanguageProfileService {
 			requirements,
 			external,
 			resolvedPaths,
-			existsByPath
+			existsByPath,
+			probedAudio
 		);
 
 		const limit = requirementLimit(requirements, cutoff);
@@ -857,6 +911,11 @@ export class LanguageProfileService {
 			)
 		);
 
+		const audioByEpisode = await this.loadSeriesEpisodeAudioLanguages(seriesId, [
+			...(base?.requirements ?? []),
+			...overrideRows.flatMap((row) => row.override ?? [])
+		]);
+
 		const allExternal = [...subtitlesByEpisode.values()]
 			.flat()
 			.filter((sub) => this.isExternalSubtitleRecord(sub));
@@ -884,7 +943,8 @@ export class LanguageProfileService {
 				requirements,
 				external,
 				resolvedPaths,
-				existsByPath
+				existsByPath,
+				audioByEpisode.get(episodeId) ?? []
 			);
 			const limit = requirementLimit(requirements, cutoff);
 			const satisfiedViaCutoff =
@@ -900,6 +960,72 @@ export class LanguageProfileService {
 		}
 
 		return result;
+	}
+
+	/**
+	 * Probed audio languages of a movie's files (union, ffprobe only). Skips
+	 * the query when no requirement can be covered by audio.
+	 */
+	private async loadMovieAudioLanguages(
+		movieId: string,
+		requirements: SubtitleRequirement[]
+	): Promise<string[]> {
+		if (!anyCoverableByAudio(requirements)) return [];
+		const rows = await db
+			.select({ mediaInfo: movieFiles.mediaInfo })
+			.from(movieFiles)
+			.where(eq(movieFiles.movieId, movieId));
+		return probedAudioOf(rows.map((row) => row.mediaInfo));
+	}
+
+	/** Probed audio languages of the file(s) holding an episode. */
+	private async loadEpisodeAudioLanguages(
+		episodeId: string,
+		requirements: SubtitleRequirement[]
+	): Promise<string[]> {
+		if (!anyCoverableByAudio(requirements)) return [];
+		const [episode] = await db
+			.select({ seriesId: episodes.seriesId, seasonNumber: episodes.seasonNumber })
+			.from(episodes)
+			.where(eq(episodes.id, episodeId))
+			.limit(1);
+		if (!episode) return [];
+		const rows = await db
+			.select({ episodeIds: episodeFiles.episodeIds, mediaInfo: episodeFiles.mediaInfo })
+			.from(episodeFiles)
+			.where(
+				and(
+					eq(episodeFiles.seriesId, episode.seriesId),
+					eq(episodeFiles.seasonNumber, episode.seasonNumber)
+				)
+			);
+		return probedAudioOf(
+			rows.filter((row) => row.episodeIds?.includes(episodeId)).map((row) => row.mediaInfo)
+		);
+	}
+
+	/**
+	 * Probed audio languages per episode for a whole series, in one query.
+	 * Empty map when no requirement can be covered by audio.
+	 */
+	private async loadSeriesEpisodeAudioLanguages(
+		seriesId: string,
+		requirements: SubtitleRequirement[]
+	): Promise<Map<string, string[]>> {
+		const byEpisode = new Map<string, string[]>();
+		if (!anyCoverableByAudio(requirements)) return byEpisode;
+		const rows = await db
+			.select({ episodeIds: episodeFiles.episodeIds, mediaInfo: episodeFiles.mediaInfo })
+			.from(episodeFiles)
+			.where(eq(episodeFiles.seriesId, seriesId));
+		for (const row of rows) {
+			const languages = probedAudioOf([row.mediaInfo]);
+			if (languages.length === 0) continue;
+			for (const episodeId of row.episodeIds ?? []) {
+				byEpisode.set(episodeId, [...new Set([...(byEpisode.get(episodeId) ?? []), ...languages])]);
+			}
+		}
+		return byEpisode;
 	}
 
 	/**
@@ -921,26 +1047,34 @@ export class LanguageProfileService {
 		return existsByPath;
 	}
 
-	/** Match every requirement against the episode/item's external rows. */
+	/**
+	 * Match every requirement against the episode/item's external rows. A
+	 * requirement the file's probed audio already covers (`satisfiedByAudio`)
+	 * counts as satisfied, so cutoff and progress treat it like a present
+	 * subtitle.
+	 */
 	private computeSatisfiedFlags(
 		requirements: SubtitleRequirement[],
 		external: Array<typeof subtitles.$inferSelect>,
 		resolvedPaths: Map<string, string | null>,
-		existsByPath: Map<string, boolean>
+		existsByPath: Map<string, boolean>,
+		probedAudio: readonly string[] = []
 	): boolean[] {
-		return requirements.map((requirement) =>
-			external.some((sub) => {
-				const path = resolvedPaths.get(sub.id) ?? null;
-				if (!path || existsByPath.get(path) !== true) return false;
-				return matchesRequirement(
-					{
-						language: sub.language,
-						isForced: sub.isForced,
-						isHearingImpaired: sub.isHearingImpaired
-					},
-					requirement
-				);
-			})
+		return requirements.map(
+			(requirement) =>
+				isRequirementCoveredByAudio(requirement, probedAudio) ||
+				external.some((sub) => {
+					const path = resolvedPaths.get(sub.id) ?? null;
+					if (!path || existsByPath.get(path) !== true) return false;
+					return matchesRequirement(
+						{
+							language: sub.language,
+							isForced: sub.isForced,
+							isHearingImpaired: sub.isHearingImpaired
+						},
+						requirement
+					);
+				})
 		);
 	}
 

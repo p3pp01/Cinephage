@@ -22,7 +22,7 @@
 import { db } from '#lib/server/db/index.js';
 import { languageProfiles } from '#lib/server/db/schema.js';
 import { getLanguageName } from '#lib/shared/languages.js';
-import type { LanguageProfileV2 } from '#lib/shared/language-profile.js';
+import { ORIGINAL_AUDIO_LANGUAGE, type LanguageProfileV2 } from '#lib/shared/language-profile.js';
 import { getOrAssignArrId, getOrAssignArrIds } from './ArrIdMappingService.js';
 
 interface LanguageResource {
@@ -42,7 +42,7 @@ export interface LanguageProfileResource {
 function profileLanguageCodes(row: Pick<LanguageProfileV2, 'audio' | 'subtitles'>): string[] {
 	const codes: string[] = [];
 	for (const tag of [...row.subtitles.map((req) => req.tag), ...(row.audio?.languages ?? [])]) {
-		if (tag && !codes.includes(tag)) codes.push(tag);
+		if (tag && tag !== ORIGINAL_AUDIO_LANGUAGE && !codes.includes(tag)) codes.push(tag);
 	}
 	return codes;
 }

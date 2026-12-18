@@ -20,6 +20,10 @@ import { normalizeLanguageTag } from '#lib/server/languages/normalize.js';
 import { languageMatches } from '#lib/server/languages/audio-preference.js';
 import { getLanguageSettingsService } from '#lib/server/subtitles/services/LanguageSettingsService.js';
 import { getLanguageProfileService } from '#lib/server/subtitles/services/LanguageProfileService.js';
+import {
+	ORIGINAL_AUDIO_LANGUAGE,
+	expandOriginalAudioLanguage
+} from '#lib/shared/language-profile.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import { getSearchTitleLanguages } from '#lib/server/settings/searchTitleLanguages.js';
 
@@ -382,9 +386,16 @@ async function resolveProfileSearchTitles(
 	}
 	if (!audio) return { titles: [], languages: [] };
 
+	// An explicit "original language" position in the list replaces the
+	// preferOriginal flag (same rule as materializeAudioPreference).
+	const listsOriginal = audio.languages.includes(ORIGINAL_AUDIO_LANGUAGE);
 	const languages = [
-		...(audio.preferOriginal && media.originalLanguage ? [media.originalLanguage] : []),
-		...audio.languages
+		...new Set([
+			...(!listsOriginal && audio.preferOriginal && media.originalLanguage
+				? [media.originalLanguage]
+				: []),
+			...expandOriginalAudioLanguage(audio.languages, media.originalLanguage)
+		])
 	];
 	if (languages.length === 0) return { titles: [], languages: [] };
 

@@ -13,6 +13,7 @@
 import { db } from '#lib/server/db/index.js';
 import { languageProfiles } from '#lib/server/db/schema.js';
 import { getLanguageName } from '#lib/shared/languages.js';
+import { ORIGINAL_AUDIO_LANGUAGE } from '#lib/shared/language-profile.js';
 import { getOrAssignArrIds } from './ArrIdMappingService.js';
 
 export interface LanguageResource {
@@ -27,7 +28,7 @@ export async function buildLanguages(): Promise<LanguageResource[]> {
 		...new Set(
 			rows.flatMap((row) => [
 				...row.subtitles.map((req) => req.tag),
-				...(row.audio?.languages ?? [])
+				...(row.audio?.languages ?? []).filter((tag) => tag !== ORIGINAL_AUDIO_LANGUAGE)
 			])
 		)
 	];

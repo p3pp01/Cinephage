@@ -14,7 +14,11 @@ import { eq } from 'drizzle-orm';
 import { getLanguageProfileService } from '#lib/server/subtitles/services/LanguageProfileService.js';
 import { logger } from '#lib/logging/index.js';
 import { normalizeLanguageCode } from '#lib/shared/languages.js';
-import type { AudioPreference } from '#lib/shared/language-profile.js';
+import {
+	ORIGINAL_AUDIO_LANGUAGE,
+	expandOriginalAudioLanguage,
+	type AudioPreference
+} from '#lib/shared/language-profile.js';
 import {
 	DEFAULT_EFFECTIVE_AUDIO_PREFERENCE,
 	type EffectiveAudioPreference,
@@ -24,7 +28,9 @@ import {
 /**
  * Canonicalize a profile's audio object + the item's original language into
  * an `EffectiveAudioPreference` snapshot (tags normalized, deduped,
- * order-preserving). Nulls default.
+ * order-preserving). Nulls default. The `original` list placeholder becomes
+ * the item's original language at its position (dropped when unknown), and
+ * then `preferOriginal` is off: the list alone says where the original ranks.
  */
 export function materializeAudioPreference(
 	audio: Pick<AudioPreference, 'preferOriginal' | 'languages' | 'mode' | 'requireAll'> | null,
@@ -37,8 +43,13 @@ export function materializeAudioPreference(
 		requireAll: DEFAULT_EFFECTIVE_AUDIO_PREFERENCE.requireAll
 	};
 
+	const rawOriginal = originalLanguage?.trim();
+	// An explicit "original language" position in the list replaces the
+	// preferOriginal flag: the original then ranks exactly where it was put.
+	const listsOriginal = base.languages.includes(ORIGINAL_AUDIO_LANGUAGE);
+
 	const seen = new Set<string>();
-	const languages = base.languages
+	const languages = expandOriginalAudioLanguage(base.languages, rawOriginal)
 		.map((tag) => normalizeLanguageCode(tag))
 		.filter((tag) => {
 			if (tag === '' || seen.has(tag)) return false;
@@ -46,9 +57,8 @@ export function materializeAudioPreference(
 			return true;
 		});
 
-	const rawOriginal = originalLanguage?.trim();
 	return {
-		preferOriginal: base.preferOriginal,
+		preferOriginal: listsOriginal ? false : base.preferOriginal,
 		languages,
 		originalLanguage: rawOriginal ? normalizeLanguageCode(rawOriginal) : null,
 		mode: base.mode ?? 'prefer',
