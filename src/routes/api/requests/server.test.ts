@@ -21,7 +21,8 @@ import {
 	libraries,
 	movies,
 	series,
-	episodes
+	episodes,
+	searchJobs
 } from '#lib/server/db/schema.js';
 import { createTestUser } from '../../../test/fixtures/auth.js';
 
@@ -218,6 +219,49 @@ describe('GET /api/requests', () => {
 
 		const adminView = await callJson(GET, 'GET', undefined, { auth: 'admin' });
 		expect(adminView.data.requests).toHaveLength(2);
+	});
+});
+
+describe('GET /api/requests - search status', () => {
+	it('tells when the search of an approved request tries again', async () => {
+		await callJson(POST, 'POST', { mediaType: 'movie', tmdbId: 99 }, { auth: 'user' });
+		const [created] = testDb.db.select().from(requests).all();
+		testDb.db.update(requests).set({ status: 'approved' }).run();
+		const nextAttemptAt = new Date(Date.now() + 15 * 60_000).toISOString();
+		const timestamp = new Date().toISOString();
+		testDb.db
+			.insert(searchJobs)
+			.values({
+				id: 'job-1',
+				source: 'request',
+				requestId: created.id,
+				priority: 100,
+				status: 'queued',
+				attempt: 1,
+				nextAttemptAt,
+				dedupeKey: 'movie:x',
+				createdAt: timestamp,
+				updatedAt: timestamp
+			})
+			.run();
+
+		const { data } = await callJson(GET, 'GET', undefined, { auth: 'user' });
+
+		expect(data.requests[0].searchStatus).toEqual({
+			state: 'retrying',
+			attempt: 1,
+			maxAttempts: 5,
+			nextAttemptAt
+		});
+	});
+
+	it('says nothing about the search of a request still pending', async () => {
+		await callJson(POST, 'POST', { mediaType: 'movie', tmdbId: 99 }, { auth: 'user' });
+
+		const { data } = await callJson(GET, 'GET', undefined, { auth: 'user' });
+
+		expect(data.requests[0].status).toBe('pending');
+		expect(data.requests[0].searchStatus).toBeNull();
 	});
 });
 

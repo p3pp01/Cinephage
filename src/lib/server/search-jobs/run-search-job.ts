@@ -1,12 +1,12 @@
 /**
- * Runs one queued on-add search and says how it went, so the queue knows
- * whether to retry it. Each attempt still leaves its `on_add` row in the
+ * Runs one queued search (on add, or after a failed download) and says how it went, so the queue knows
+ * whether to retry it. Each attempt still leaves its row in the
  * Searches tab; a cancelled attempt leaves none, since it did not search.
  */
 
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
-import { movies, series } from '#lib/server/db/schema.js';
+import { episodes, movies, series } from '#lib/server/db/schema.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import { searchOnAdd } from '#lib/server/library/searchOnAdd.js';
 import type { GrabResult, MultiSearchResult } from '#lib/server/library/searchOnAdd/types.js';
@@ -15,6 +15,7 @@ import {
 	recordManualMultiItemResults
 } from '#lib/server/library/searchOnAdd/manual-search-history.js';
 import { isIndexerOutageMessage } from '#lib/server/indexers/search/indexer-outcome.js';
+import type { SearchHistoryTaskType } from '#lib/server/library/searchOnAdd/manual-search-history.js';
 import type { SearchJob, SearchJobCounts, SearchJobOutcome } from './SearchJobService.js';
 
 const logger = createChildLogger({ logDomain: 'scans' as const });
@@ -83,7 +84,11 @@ function countsOfGrab(result: GrabResult): SearchJobCounts {
 	};
 }
 
-async function runMovieJob(movieId: string, signal: AbortSignal): Promise<SearchJobRunResult> {
+async function runMovieJob(
+	movieId: string,
+	taskType: SearchHistoryTaskType,
+	signal: AbortSignal
+): Promise<SearchJobRunResult> {
 	const movie = await db.query.movies.findFirst({ where: eq(movies.id, movieId) });
 	if (!movie) {
 		return { outcome: 'no_results', error: 'Movie no longer in the library', counts: NOTHING };
@@ -102,7 +107,7 @@ async function runMovieJob(movieId: string, signal: AbortSignal): Promise<Search
 		return { outcome: 'cancelled', counts: NOTHING, title: movie.title };
 	}
 
-	await recordOnAddHistory(() => recordManualSearchAttempt({ movieId }, result, 'on_add'), {
+	await recordOnAddHistory(() => recordManualSearchAttempt({ movieId }, result, taskType), {
 		movieId
 	});
 	return {
@@ -113,10 +118,62 @@ async function runMovieJob(movieId: string, signal: AbortSignal): Promise<Search
 	};
 }
 
-async function runSeriesJob(seriesId: string, signal: AbortSignal): Promise<SearchJobRunResult> {
+function countsOfMulti(result: MultiSearchResult): SearchJobCounts {
+	return {
+		searched: result.summary.searched,
+		found: result.summary.found,
+		grabbed: result.summary.grabbed
+	};
+}
+
+/** A re-search after a failed download: just its episodes still without a file. */
+async function runEpisodesJob(
+	seriesId: string,
+	episodeIds: string[],
+	title: string,
+	taskType: SearchHistoryTaskType,
+	signal: AbortSignal
+): Promise<SearchJobRunResult> {
+	const wanted = await db
+		.select({ id: episodes.id })
+		.from(episodes)
+		.where(
+			and(
+				inArray(episodes.id, episodeIds),
+				eq(episodes.seriesId, seriesId),
+				eq(episodes.hasFile, false)
+			)
+		);
+	if (wanted.length === 0) {
+		return { outcome: 'no_results', error: 'Episodes already have a file', counts: NOTHING, title };
+	}
+
+	const result = await searchOnAdd.searchBulkEpisodes(wanted.map((e) => e.id));
+	if (signal.aborted) {
+		return { outcome: 'cancelled', counts: NOTHING, title };
+	}
+	if (result.results.length > 0) {
+		await recordOnAddHistory(
+			() => recordManualMultiItemResults(seriesId, result.results, taskType),
+			{ seriesId }
+		);
+	}
+	const { outcome, error } = outcomeOfMulti(result);
+	return { outcome, error, counts: countsOfMulti(result), title };
+}
+
+async function runSeriesJob(
+	seriesId: string,
+	episodeIds: string[] | null,
+	taskType: SearchHistoryTaskType,
+	signal: AbortSignal
+): Promise<SearchJobRunResult> {
 	const show = await db.query.series.findFirst({ where: eq(series.id, seriesId) });
 	if (!show) {
 		return { outcome: 'no_results', error: 'Series no longer in the library', counts: NOTHING };
+	}
+	if (episodeIds && episodeIds.length > 0) {
+		return runEpisodesJob(seriesId, episodeIds, show.title, taskType, signal);
 	}
 
 	const result = await searchOnAdd.searchForMissingEpisodes(seriesId);
@@ -125,7 +182,7 @@ async function runSeriesJob(seriesId: string, signal: AbortSignal): Promise<Sear
 	}
 	if (result.results.length > 0) {
 		await recordOnAddHistory(
-			() => recordManualMultiItemResults(seriesId, result.results, 'on_add'),
+			() => recordManualMultiItemResults(seriesId, result.results, taskType),
 			{ seriesId }
 		);
 	}
@@ -134,11 +191,7 @@ async function runSeriesJob(seriesId: string, signal: AbortSignal): Promise<Sear
 		return {
 			outcome,
 			error,
-			counts: {
-				searched: result.summary.searched,
-				found: result.summary.found,
-				grabbed: result.summary.grabbed
-			},
+			counts: countsOfMulti(result),
 			title: show.title
 		};
 	}
@@ -163,7 +216,7 @@ async function runSeriesJob(seriesId: string, signal: AbortSignal): Promise<Sear
 	if (signal.aborted) {
 		return { outcome: 'cancelled', counts: NOTHING, title: show.title };
 	}
-	await recordOnAddHistory(() => recordManualSearchAttempt({ seriesId }, broad, 'on_add'), {
+	await recordOnAddHistory(() => recordManualSearchAttempt({ seriesId }, broad, taskType), {
 		seriesId
 	});
 	return {
@@ -179,7 +232,10 @@ export async function runSearchJob(
 	job: SearchJob,
 	signal: AbortSignal
 ): Promise<SearchJobRunResult> {
-	if (job.movieId) return runMovieJob(job.movieId, signal);
-	if (job.seriesId) return runSeriesJob(job.seriesId, signal);
+	const taskType: SearchHistoryTaskType = job.source === 'redownload' ? 'redownload' : 'on_add';
+	if (job.movieId) return runMovieJob(job.movieId, taskType, signal);
+	if (job.seriesId) {
+		return runSeriesJob(job.seriesId, job.episodeIds ?? null, taskType, signal);
+	}
 	return { outcome: 'error', error: 'Search job has no movie or series', counts: NOTHING };
 }

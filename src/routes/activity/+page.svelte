@@ -28,6 +28,7 @@
 	import ActivityTable from '#lib/components/activity/ActivityTable.svelte';
 	import ActivityUnmatchedCard from '#lib/components/activity/ActivityUnmatchedCard.svelte';
 	import ActivitySearchesCard from '#lib/components/activity/ActivitySearchesCard.svelte';
+	import ActivitySearchQueue from '#lib/components/activity/ActivitySearchQueue.svelte';
 	import ActivityFilters from '#lib/components/activity/ActivityFilters.svelte';
 	import ActiveFilters from '#lib/components/activity/ActiveFilters.svelte';
 	import QueueStatsCards from '#lib/components/activity/QueueStatsCards.svelte';
@@ -1594,6 +1595,7 @@
 			onFiltersChange={applyUnmatchedFilters}
 		/>
 	{:else if activityTab === 'searches'}
+		<ActivitySearchQueue />
 		<ActivitySearchesCard filters={searchesTabFilters} onFiltersChange={applySearchesFilters} />
 	{:else}
 		<!-- Unified Toolbar -->

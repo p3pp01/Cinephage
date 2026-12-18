@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatBytes } from './format.js';
+import { formatBytes, formatUpcomingTime } from './format.js';
 
 describe('formatBytes', () => {
 	it('returns "0 B" for 0', () => {
@@ -32,5 +32,24 @@ describe('formatBytes', () => {
 
 	it('formats terabytes', () => {
 		expect(formatBytes(1024 * 1024 * 1024 * 1024)).toBe('1 TB');
+	});
+});
+
+describe('formatUpcomingTime', () => {
+	const now = new Date(2026, 11, 18, 10, 0);
+
+	it('shows only the time for later today', () => {
+		const label = formatUpcomingTime(new Date(2026, 11, 18, 14, 30).toISOString(), now);
+		expect(label).toMatch(/14:30|2:30/);
+		expect(label).not.toMatch(/Fri|Sat|Sun|Mon|Tue|Wed|Thu/);
+	});
+
+	it('adds the weekday for another day', () => {
+		const label = formatUpcomingTime(new Date(2026, 11, 19, 9, 15).toISOString(), now);
+		expect(label).toMatch(/Sat/);
+	});
+
+	it('returns an empty string without a date', () => {
+		expect(formatUpcomingTime(null, now)).toBe('');
 	});
 });

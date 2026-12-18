@@ -33,6 +33,7 @@
 		type RequestCountResponse
 	} from '#lib/api/requests.js';
 	import RequestStatusBadge from '#lib/components/requests/RequestStatusBadge.svelte';
+	import RequestSearchStatusLine from '#lib/components/requests/RequestSearchStatusLine.svelte';
 	import QuotaSummary from '#lib/components/requests/QuotaSummary.svelte';
 	import ModalWrapper from '#lib/components/ui/modal/ModalWrapper.svelte';
 	import { ModalHeader, ModalFooter, ConfirmationModal } from '#lib/components/ui/modal/index.js';
@@ -437,6 +438,9 @@
 											<div class="mt-0.5 text-xs text-error/80">
 												{m.requests_reason({ reason: row.failureReason })}
 											</div>
+										{/if}
+										{#if row.searchStatus}
+											<RequestSearchStatusLine status={row.searchStatus} />
 										{/if}
 									</div>
 								</div>

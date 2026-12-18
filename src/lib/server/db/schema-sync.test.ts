@@ -1052,3 +1052,21 @@ describe('syncSchema language system', () => {
 		});
 	});
 });
+
+describe('syncSchema search queue', () => {
+	it('adds episode_ids to a search_jobs table created before it existed', () => {
+		const sqlite = createTestDatabase();
+		syncSchema(sqlite);
+		sqlite.exec(`ALTER TABLE "search_jobs" DROP COLUMN "episode_ids"`);
+		sqlite
+			.prepare(
+				`INSERT INTO "search_jobs" ("id", "dedupe_key", "source", "status", "created_at", "updated_at") VALUES ('job-1', 'movie:m1', 'library_add', 'completed', '2026-01-01', '2026-01-01')`
+			)
+			.run();
+
+		syncSchema(sqlite);
+
+		expect(getColumnNames(sqlite, 'search_jobs')).toContain('episode_ids');
+		expect(sqlite.prepare(`SELECT "id" FROM "search_jobs"`).all()).toEqual([{ id: 'job-1' }]);
+	});
+});

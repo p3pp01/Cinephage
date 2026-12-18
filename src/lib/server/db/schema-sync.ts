@@ -26,6 +26,7 @@ import {
 	detectAndFixSchemaDrift,
 	verifySchemaIntegrity,
 	applyMigration,
+	ensureColumn,
 	BETTER_AUTH_TABLE_DEFINITIONS
 } from './migration-helpers.js';
 /**
@@ -963,6 +964,7 @@ const TABLE_DEFINITIONS: string[] = [
 		"last_outcome" text,
 		"last_error" text,
 		"result" text,
+		"episode_ids" text,
 		"dedupe_key" text NOT NULL,
 		"created_at" text NOT NULL,
 		"started_at" text,
@@ -2048,6 +2050,15 @@ const TABLE_DEFINITIONS: string[] = [
 ];
 
 /**
+ * Columns that tables gained after they first shipped, ensured on every boot
+ * instead of through a numbered migration: search_jobs is fork-only, and a
+ * fork migration number would collide with upstream's next one.
+ */
+function ensureUnversionedColumns(sqlite: Database.Database): void {
+	ensureColumn(sqlite, 'search_jobs', 'episode_ids', '"episode_ids" text');
+}
+
+/**
  * Index definitions for performance
  */
 const INDEX_DEFINITIONS: string[] = [
@@ -2321,6 +2332,10 @@ export function syncSchema(sqlite: Database.Database): void {
 			throw error;
 		}
 	}
+
+	// 4.5. Columns added to tables after they first shipped, without a
+	// numbered migration (see ensureUnversionedColumns).
+	ensureUnversionedColumns(sqlite);
 
 	// 5. Create all indexes
 	logger.info('[SchemaSync] Creating indexes...');
