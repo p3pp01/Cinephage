@@ -1,4 +1,6 @@
 function extractIp(hostname: string): string | null {
+	// URL.hostname keeps IPv6 literals in brackets: "[fd7a:115c:a1e0::1]".
+	if (hostname.startsWith('[') && hostname.endsWith(']')) return hostname.slice(1, -1);
 	const host = hostname.split(':')[0];
 	return /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ? host : null;
 }
@@ -14,19 +16,23 @@ function isLocalIp(ip: string): boolean {
 			if (p[0] === 192 && p[1] === 168) return true;
 			if (p[0] === 127) return true;
 			if (p[0] === 169 && p[1] === 254) return true;
+			// 100.64.0.0/10 (shared address space): Tailscale and other
+			// overlay networks hand out addresses from it.
+			if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true;
 		}
 	}
 
 	if (ip.includes(':')) {
 		if (ip === '::1' || ip === '0:0:0:0:0:0:0:1') return true;
-		if (/^fc[0-9a-f]/i.test(ip)) return true;
+		// fc00::/7 unique local addresses (fc.. and fd.., Tailscale uses fd7a:).
+		if (/^f[cd][0-9a-f]{2}:/i.test(ip)) return true;
 		if (/^fe80:/i.test(ip)) return true;
 	}
 
 	return false;
 }
 
-/** Returns true for RFC1918 private ranges, loopback, and link-local origins */
+/** Returns true for RFC1918/ULA private ranges, 100.64.0.0/10, loopback, and link-local origins */
 export function isLocalNetworkOrigin(origin: string): boolean {
 	try {
 		const { hostname } = new URL(origin);

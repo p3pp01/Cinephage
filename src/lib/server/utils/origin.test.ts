@@ -44,3 +44,29 @@ describe('isTrustedRequestOrigin', () => {
 		expect(isTrustedRequestOrigin('https://media.example.com')).toBe(false);
 	});
 });
+
+describe('isLocalNetworkOrigin', () => {
+	it.each([
+		'http://100.64.0.6:3000',
+		'http://100.127.255.254',
+		'http://[fd7a:115c:a1e0::1]:3000',
+		'http://[fc00::1]',
+		'http://[::1]:3000',
+		'http://192.168.1.10'
+	])('treats %s as local', (origin) => {
+		expect(isLocalNetworkOrigin(origin)).toBe(true);
+	});
+
+	it.each([
+		'http://100.63.255.255',
+		'http://100.128.0.1',
+		'http://[2001:db8::1]',
+		'https://cine.example'
+	])('does not treat %s as local', (origin) => {
+		expect(isLocalNetworkOrigin(origin)).toBe(false);
+	});
+
+	it('still does not trust a Tailscale origin for cross-site requests', () => {
+		expect(isTrustedOrigin('http://100.64.0.6:3000')).toBe(false);
+	});
+});

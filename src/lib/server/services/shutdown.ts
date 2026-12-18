@@ -7,6 +7,23 @@ const logger = createChildLogger({ module: 'Shutdown', logDomain: 'system' });
 
 let isShuttingDown = false;
 
+const DEFAULT_SHUTDOWN_TIMEOUT_SECONDS = 30;
+
+/**
+ * How long services get to stop before the process exits anyway, from
+ * `SHUTDOWN_TIMEOUT` in seconds (the same variable adapter-node reads for
+ * closing connections). Invalid or missing values mean 30 s; the value is
+ * kept between 5 s and 10 min. The container stop grace period must be
+ * longer, or Docker kills the process first (its default is 10 s).
+ */
+export function shutdownTimeoutMs(raw: string | undefined = process.env.SHUTDOWN_TIMEOUT): number {
+	const seconds = Number(raw);
+	if (!raw || !Number.isFinite(seconds) || seconds <= 0) {
+		return DEFAULT_SHUTDOWN_TIMEOUT_SECONDS * 1000;
+	}
+	return Math.round(Math.min(Math.max(seconds, 5), 600) * 1000);
+}
+
 async function gracefulShutdown(signal: string): Promise<void> {
 	if (isShuttingDown) {
 		logger.info('Shutdown already in progress, waiting...');
@@ -16,11 +33,12 @@ async function gracefulShutdown(signal: string): Promise<void> {
 	isShuttingDown = true;
 	logger.info(`Received ${signal}, starting graceful shutdown...`);
 
+	const timeoutMs = shutdownTimeoutMs();
 	const timeout = setTimeout(() => {
-		logger.error('Graceful shutdown timed out after 30s, forcing exit');
+		logger.error(`Graceful shutdown timed out after ${timeoutMs / 1000}s, forcing exit`);
 		closeDb();
 		process.exit(0);
-	}, 30000);
+	}, timeoutMs);
 
 	try {
 		getImportService().stop();

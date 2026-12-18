@@ -735,6 +735,30 @@ describe('hooks chain - viewer API gate', () => {
 		expect(response.status).toBe(403);
 	});
 
+	it('accepts a cross-origin write from the External URL set in Settings, and only that', async () => {
+		const settings = getSystemSettingsService();
+		await settings.setExternalUrl('https://cine.example/app');
+		try {
+			const post = (origin: string) =>
+				harness.callHandle(
+					harness.makeEvent('POST', '/api/user/language', {
+						headers: {
+							cookie: harness.cookieHeader(viewerCookies),
+							'content-type': 'application/json',
+							origin
+						},
+						body: JSON.stringify({ language: 'en' })
+					}).event
+				);
+
+			expect((await post('https://cine.example')).status).not.toBe(403);
+			expect((await post('https://cine.example.evil.test')).status).toBe(403);
+			expect((await post('http://cine.example')).status).toBe(403);
+		} finally {
+			await settings.setExternalUrl(null);
+		}
+	});
+
 	it('does not let an encoded /api prefix bypass the admin gate', async () => {
 		// SvelteKit matches routes on the decoded path, so `/%61pi/...` reaches
 		// the same endpoint as `/api/...`. The gate compares event.url.pathname,

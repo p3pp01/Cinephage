@@ -17,12 +17,19 @@ services:
     container_name: cinephage
     restart: unless-stopped
     init: true
+    # Time Docker waits after SIGTERM before killing the process. Docker's own
+    # default (10s) is shorter than Cinephage's graceful shutdown (SHUTDOWN_TIMEOUT,
+    # default 30s), so imports and services could be cut off mid-write.
+    stop_grace_period: 45s
     # Headless Firefox (captcha solving) uses /dev/shm; the container default of
     # 64MB causes crashes/instability. Proxmox LXC users may also need to raise the
     # host's shm - see .env.example. Increase if you raise CAPTCHA_MAX_BROWSERS.
     shm_size: 256m
     security_opt:
       - no-new-privileges:true
+    # '3000:3000' listens on every interface. To keep Cinephage off the LAN, bind
+    # it to one address instead: '127.0.0.1:3000:3000' behind a local reverse
+    # proxy, or your Tailscale IP ('100.x.y.z:3000:3000').
     ports:
       - '3000:3000'
     env_file: .env
