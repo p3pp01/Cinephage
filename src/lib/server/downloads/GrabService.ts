@@ -594,7 +594,8 @@ class GrabServiceImpl {
 				sceneName: f.sceneName,
 				size: f.size,
 				quality: f.quality as ExistingFile['quality'],
-				releaseGroup: f.releaseGroup
+				releaseGroup: f.releaseGroup,
+				mediaInfo: f.mediaInfo
 			}));
 		}
 
@@ -615,7 +616,8 @@ class GrabServiceImpl {
 					size: f.size,
 					quality: f.quality as ExistingFile['quality'],
 					releaseGroup: f.releaseGroup,
-					episodeIds: f.episodeIds
+					episodeIds: f.episodeIds,
+					mediaInfo: f.mediaInfo
 				}));
 		}
 
@@ -630,7 +632,8 @@ class GrabServiceImpl {
 					size: f.size,
 					quality: f.quality as ExistingFile['quality'],
 					releaseGroup: f.releaseGroup,
-					episodeIds: f.episodeIds
+					episodeIds: f.episodeIds,
+					mediaInfo: f.mediaInfo
 				}));
 		}
 
@@ -641,7 +644,8 @@ class GrabServiceImpl {
 			size: f.size,
 			quality: f.quality as ExistingFile['quality'],
 			releaseGroup: f.releaseGroup,
-			episodeIds: f.episodeIds
+			episodeIds: f.episodeIds,
+			mediaInfo: f.mediaInfo
 		}));
 	}
 

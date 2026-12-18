@@ -53,6 +53,8 @@ export interface ExistingFile {
 	quality?: { resolution?: string; source?: string; codec?: string; hdr?: string } | null;
 	releaseGroup?: string | null;
 	episodeIds?: string[] | null;
+	/** Probed media info; its audio languages are what upgrades compare against. */
+	mediaInfo?: { audioLanguages?: string[] } | null;
 }
 
 export interface MovieTarget {
