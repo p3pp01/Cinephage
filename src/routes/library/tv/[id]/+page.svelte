@@ -629,9 +629,9 @@
 			} as unknown as Record<string, unknown>);
 			closeProviderLinkModal();
 			await refreshSeriesFromApi();
-			toasts.success('Provider link updated');
+			toasts.success(m.library_detail_providerLinkUpdated());
 		} catch (error) {
-			showActionError('Failed to update provider link', error);
+			showActionError(m.library_detail_providerLinkUpdateFailed(), error);
 		} finally {
 			isSavingProviderRef = false;
 		}
@@ -782,7 +782,7 @@
 				series.episodeOrdering = editData.episodeOrdering ?? series.episodeOrdering;
 				series.episodeGroupId = editData.episodeGroupId ?? null;
 				// Full page reload needed since all seasons/episodes were rebuilt
-				toasts.info('Episode ordering updated. Reloading page...');
+				toasts.info(m.library_tvDetail_episodeOrderingUpdated());
 				window.location.reload();
 				return;
 			}
@@ -1606,7 +1606,7 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ wantsSubtitlesOverride: value })
 			});
-			if (!response.ok) throw new Error('Failed to update episode subtitle gate');
+			if (!response.ok) throw new Error(m.library_tvDetail_episodeSubtitleGateFailed());
 			await refreshAll();
 		} catch (error) {
 			showActionError(m.toast_library_tvDetail_failedToUpdateMonitor(), error);
@@ -1623,7 +1623,7 @@
 			});
 			if (!response.ok) {
 				const body = (await response.json().catch(() => ({}))) as { error?: string };
-				throw new Error(body.error ?? 'Search failed');
+				throw new Error(body.error ?? m.library_autoSearch_searchFailed());
 			}
 			await refreshAll();
 		} catch (error) {
@@ -1643,7 +1643,7 @@
 			});
 			if (!response.ok) {
 				const body = (await response.json().catch(() => ({}))) as { error?: string };
-				throw new Error(body.error ?? 'Failed to save subtitle languages');
+				throw new Error(body.error ?? m.library_detail_saveSubtitleLanguagesFailed());
 			}
 			await refreshAll();
 		} finally {
@@ -2087,23 +2087,23 @@
 		maxWidth="sm"
 	>
 		<div class="mb-4 flex items-center justify-between">
-			<h3 class="text-lg font-bold">Enable monitoring</h3>
+			<h3 class="text-lg font-bold">{m.library_tvDetail_enableMonitoringTitle()}</h3>
 			<button
 				type="button"
 				class="btn btn-circle btn-ghost btn-sm"
 				onclick={() => (cascadeMonitorOpen = false)}
-				aria-label="Close"
+				aria-label={m.action_close()}
 			>
 				<X class="h-4 w-4" />
 			</button>
 		</div>
-		<p class="py-2 text-base-content/80">Also enable monitoring for all seasons and episodes?</p>
+		<p class="py-2 text-base-content/80">{m.library_tvDetail_enableMonitoringMessage()}</p>
 		<div class="modal-action">
 			<button type="button" class="btn btn-ghost" onclick={enableMonitorSeriesOnly}>
-				Series only
+				{m.library_tvDetail_seriesOnly()}
 			</button>
 			<button type="button" class="btn btn-primary" onclick={enableMonitorCascade}>
-				Yes, enable all
+				{m.library_tvDetail_enableAll()}
 			</button>
 		</div>
 	</ModalWrapper>
@@ -2152,12 +2152,16 @@
 	labelledBy="provider-link-modal-title"
 >
 	<ModalHeader
-		title={`Link ${resolvingProvider === 'anilist' ? 'AniList' : 'MAL'} ID`}
+		title={m.library_detail_linkProviderIdTitle({
+			provider: resolvingProvider === 'anilist' ? 'AniList' : 'MAL'
+		})}
 		onClose={closeProviderLinkModal}
 	/>
 	<div class="space-y-4">
 		<p class="text-sm text-base-content/70">
-			This item is not linked for {resolvingProvider === 'anilist' ? 'AniList' : 'MAL'}.
+			{m.library_detail_notLinkedForProvider({
+				provider: resolvingProvider === 'anilist' ? 'AniList' : 'MAL'
+			})}
 		</p>
 		<div class="rounded-lg bg-base-200 p-3 text-sm">
 			<a
@@ -2166,7 +2170,7 @@
 				rel="noopener noreferrer"
 				class="link link-primary"
 			>
-				Open provider search
+				{m.library_detail_openProviderSearch()}
 			</a>
 		</div>
 		<label class="form-control w-full">
@@ -2177,7 +2181,9 @@
 				type="text"
 				class="input-bordered input w-full"
 				bind:value={providerRefInput}
-				placeholder={resolvingProvider === 'anilist' ? 'e.g. 154587' : 'e.g. 33218'}
+				placeholder={m.library_detail_idExample({
+					id: resolvingProvider === 'anilist' ? '154587' : '33218'
+				})}
 			/>
 		</label>
 	</div>
@@ -2186,6 +2192,6 @@
 		onSave={() => void saveProviderRef()}
 		saving={isSavingProviderRef}
 		saveDisabled={!providerRefInput.trim()}
-		saveLabel="Save Link"
+		saveLabel={m.library_detail_saveLink()}
 	/>
 </ModalWrapper>

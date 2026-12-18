@@ -12,6 +12,7 @@ import * as m from '#lib/paraglide/messages.js';
 import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import {
 	formatSeriesStatus,
+	formatSeriesType,
 	matchesSeriesStatusFilter,
 	seriesStatusFilterOptions
 } from './format-status.js';
@@ -115,5 +116,29 @@ describe('seriesStatusFilterOptions', () => {
 	it('includes continuing and ended options', () => {
 		const values = seriesStatusFilterOptions().map((o) => o.value);
 		expect(values).toEqual(['all', 'continuing', 'ended', 'cancelled']);
+	});
+});
+
+describe('formatSeriesType', () => {
+	it('returns unknown for empty values', () => {
+		expect(formatSeriesType(null)).toBe(m.common_unknown());
+		expect(formatSeriesType('')).toBe(m.common_unknown());
+	});
+
+	it('translates TMDB series types case-insensitively', () => {
+		expect(formatSeriesType('Scripted')).toBe(m.library_seriesType_scripted());
+		expect(formatSeriesType('Talk Show')).toBe(m.library_seriesType_talkShow());
+		expect(formatSeriesType('miniseries')).toBe(m.library_seriesType_miniseries());
+	});
+
+	it('uses the active locale', () => {
+		overwriteGetLocale(() => 'it');
+		expect(formatSeriesType('Documentary')).toBe('Documentario');
+		expect(formatSeriesStatus('Returning Series')).toBe('In corso');
+		overwriteGetLocale(() => 'en');
+	});
+
+	it('passes unknown types through unchanged', () => {
+		expect(formatSeriesType('Anthology')).toBe('Anthology');
 	});
 });
