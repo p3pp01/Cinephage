@@ -12,6 +12,29 @@ export function formatSeriesStatus(status: string | null): string {
 	return status;
 }
 
+/** Localize TMDB's series `type` (Scripted, Miniseries, …); unknown values pass through. */
+export function formatSeriesType(type: string | null | undefined): string {
+	if (!type) return m.common_unknown();
+	switch (type.toLowerCase()) {
+		case 'scripted':
+			return m.library_seriesType_scripted();
+		case 'miniseries':
+			return m.library_seriesType_miniseries();
+		case 'documentary':
+			return m.library_seriesType_documentary();
+		case 'reality':
+			return m.library_seriesType_reality();
+		case 'talk show':
+			return m.library_seriesType_talkShow();
+		case 'news':
+			return m.library_seriesType_news();
+		case 'video':
+			return m.library_seriesType_video();
+		default:
+			return type;
+	}
+}
+
 /**
  * Match a stored series status against a library filter key.
  *

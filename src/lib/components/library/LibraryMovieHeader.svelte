@@ -46,12 +46,13 @@
 		webdl: 'WEB-DL',
 		webrip: 'WEBRip',
 		hdtv: 'HDTV',
-		dvd: 'DVD',
-		unknown: 'Unknown'
+		dvd: 'DVD'
 	};
 
 	function formatSource(source: string): string {
-		return SOURCE_LABELS[source.toLowerCase()] ?? source.charAt(0).toUpperCase() + source.slice(1);
+		const key = source.toLowerCase();
+		if (key === 'unknown') return m.common_unknown();
+		return SOURCE_LABELS[key] ?? source.charAt(0).toUpperCase() + source.slice(1);
 	}
 
 	const RELEASE_TYPE_LABELS: Record<number, () => string> = {
@@ -146,7 +147,7 @@
 			toasts.success(m.blockedMedia_blocked({ title: movie.title }));
 			window.location.href = withBase('/settings/blocklist/blocked-media');
 		} catch (err) {
-			toasts.error(err instanceof Error ? err.message : 'Failed to block media');
+			toasts.error(err instanceof Error ? err.message : m.library_detail_blockFailed());
 		}
 	}
 
@@ -435,7 +436,7 @@
 
 				{#if tmdbMovie.belongs_to_collection}
 					<div class="col-span-2">
-						<div class="text-xs text-base-content/50">Collection</div>
+						<div class="text-xs text-base-content/50">{m.library_detail_collection()}</div>
 						<div class="font-medium">{tmdbMovie.belongs_to_collection.name}</div>
 					</div>
 				{/if}
@@ -449,14 +450,14 @@
 
 				{#if movie.hasFile && bestFile?.quality?.source}
 					<div>
-						<div class="text-xs text-base-content/50">Source</div>
+						<div class="text-xs text-base-content/50">{m.library_detail_source()}</div>
 						<div class="font-medium">{formatSource(bestFile.quality.source)}</div>
 					</div>
 				{/if}
 
 				{#if movie.hasFile && totalSize > 0}
 					<div>
-						<div class="text-xs text-base-content/50">Size</div>
+						<div class="text-xs text-base-content/50">{m.common_size()}</div>
 						<div class="font-medium">{formatBytes(totalSize)}</div>
 					</div>
 				{/if}
@@ -518,10 +519,10 @@
 						>
 							{#if movie.monitored}
 								<Eye size={13} />
-								Monitored
+								{m.common_monitored()}
 							{:else}
 								<EyeOff size={13} />
-								Unmonitored
+								{m.common_unmonitored()}
 							{/if}
 						</button>
 					{/if}
@@ -574,7 +575,7 @@
 								class="mt-1 text-sm text-primary/70 hover:text-primary sm:hidden"
 								onclick={() => (overviewExpanded = !overviewExpanded)}
 							>
-								{overviewExpanded ? 'Read less' : 'Read more'}
+								{overviewExpanded ? m.library_detail_readLess() : m.library_detail_readMore()}
 							</button>
 						</div>
 					{/if}
@@ -587,7 +588,7 @@
 
 					{#if tmdbMovie?.credits?.cast?.length}
 						<div>
-							<div class="mb-2 text-sm text-base-content/60">Cast</div>
+							<div class="mb-2 text-sm text-base-content/60">{m.library_detail_cast()}</div>
 							<div class="flex gap-3 overflow-x-auto pb-1">
 								{#each tmdbMovie.credits.cast.slice(0, 8) as actor (actor.credit_id)}
 									<div class="flex w-16 shrink-0 flex-col items-center gap-1.5">
