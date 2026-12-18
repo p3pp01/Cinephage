@@ -244,9 +244,13 @@
 	}
 
 	function formatArchiveDuration(hours: number): string {
-		if (hours < 24) return `${hours} hour${hours !== 1 ? 's' : ''}`;
+		if (hours < 24) {
+			return hours === 1
+				? m.blocklist_duration_1hour()
+				: m.livetv_channelEditModal_archiveHours({ count: hours });
+		}
 		const days = Math.floor(hours / 24);
-		return `${days} day${days !== 1 ? 's' : ''}`;
+		return days === 1 ? m.search_ageDay() : m.search_ageDays({ count: days });
 	}
 </script>
 
@@ -291,7 +295,7 @@
 			<div class="mb-4 alert alert-error">
 				<AlertCircle class="h-5 w-5" />
 				<div>
-					<div class="font-medium">Failed to save</div>
+					<div class="font-medium">{m.common_failedToSave()}</div>
 					<div class="text-sm opacity-80">{error}</div>
 				</div>
 			</div>
@@ -418,7 +422,7 @@
 					bind:value={epgId}
 					placeholder={m.livetv_channelEditModal_epgIdPlaceholder()}
 				/>
-				<p class="mt-1 text-xs text-base-content/50">Match with external EPG guide data</p>
+				<p class="mt-1 text-xs text-base-content/50">{m.livetv_channelEditModal_epgIdHint()}</p>
 			</div>
 
 			<div>
@@ -446,7 +450,7 @@
 							type="button"
 							class="btn btn-ghost text-error btn-xs"
 							onclick={clearEpgSource}
-							title="Remove"
+							title={m.livetv_channelEditModal_remove()}
 						>
 							<X class="h-4 w-4" />
 						</button>
@@ -463,7 +467,7 @@
 							type="button"
 							class="btn btn-ghost text-error btn-xs"
 							onclick={clearEpgSource}
-							title="Remove"
+							title={m.livetv_channelEditModal_remove()}
 						>
 							<X class="h-4 w-4" />
 						</button>
@@ -478,7 +482,7 @@
 						{m.livetv_channelEditModal_selectEpgSource()}
 					</button>
 				{/if}
-				<p class="mt-1 text-xs text-base-content/50">Use EPG from another channel</p>
+				<p class="mt-1 text-xs text-base-content/50">{m.livetv_channelEditModal_epgSourceHint()}</p>
 			</div>
 		</div>
 
@@ -515,7 +519,7 @@
 		<div class="modal-action mt-4">
 			{#if onDelete}
 				<button class="btn mr-auto btn-outline btn-error btn-sm" onclick={onDelete}>
-					Delete
+					{m.action_delete()}
 				</button>
 			{/if}
 

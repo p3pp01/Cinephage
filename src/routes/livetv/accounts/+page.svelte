@@ -263,7 +263,9 @@
 					...existing,
 					lastTestedAt: now,
 					lastTestSuccess: testResult.success,
-					lastTestError: testResult.success ? null : (testResult.error ?? 'Unknown error'),
+					lastTestError: testResult.success
+						? null
+						: (testResult.error ?? m.livetv_epgStatusPanel_unknownError()),
 					...(testResult.success && testResult.profile
 						? {
 								playbackLimit: testResult.profile.playbackLimit,
@@ -456,7 +458,7 @@
 	open={deleteConfirmOpen}
 	title={m.livetv_accounts_deleteAccountTitle()}
 	messagePrefix={m.livetv_accounts_deleteAccountMessagePrefix()}
-	messageEmphasis={editingAccount?.name ?? 'this account'}
+	messageEmphasis={editingAccount?.name ?? m.livetv_accounts_thisAccount()}
 	messageSuffix={m.livetv_accounts_deleteAccountMessageSuffix()}
 	confirmLabel={m.common_delete()}
 	confirmVariant="error"

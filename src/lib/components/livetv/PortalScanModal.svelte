@@ -203,7 +203,7 @@
 			}
 
 			if (!portalId) {
-				throw new Error('No portal selected');
+				throw new Error(m.livetv_portalScanModal_noPortalSelected());
 			}
 
 			const scanRequest: Record<string, unknown> = {
@@ -220,8 +220,8 @@
 			} else if (scanType === 'import') {
 				scanRequest.macs = importedMacs
 					.split(/[\n,;]+/)
-					.map((m) => m.trim())
-					.filter((m) => m.length > 0);
+					.map((mac) => mac.trim())
+					.filter((mac) => mac.length > 0);
 			}
 
 			const scanData = await scanPortalApi(portalId, scanRequest);
@@ -512,8 +512,7 @@
 						{@const endNum = parseInt(macRangeEnd.replace(/:/g, ''), 16)}
 						{@const rangeSize = Math.abs(endNum - startNum) + 1}
 						<div class="text-sm text-base-content/60">
-							{m.livetv_portalScanModal_rangeSize()}
-							{rangeSize.toLocaleString(undefined)} MACs
+							{m.livetv_portalScanModal_rangeSize({ count: rangeSize.toLocaleString(undefined) })}
 							{#if rangeSize > 1000000}
 								<span class="text-warning">{m.livetv_portalScanModal_largeRangeWarning()}</span>
 							{/if}
@@ -539,7 +538,7 @@
 						</span>
 					</div>
 					{#if importedMacs.trim()}
-						{@const count = importedMacs.split(/[\n,;]+/).filter((m) => m.trim()).length}
+						{@const count = importedMacs.split(/[\n,;]+/).filter((mac) => mac.trim()).length}
 						<div class="text-sm text-base-content/60">
 							{m.livetv_portalScanModal_macCountDetected({ count })}
 						</div>

@@ -73,16 +73,16 @@
 	function getStatusBadge(account: LiveTvAccount): { class: string; text: string } {
 		const errorCode = parseStreamErrorCode(account.lastTestError);
 		if (errorCode === '458' || errorCode === 'blocked') {
-			return { class: 'badge-error', text: 'Blocked (458)' };
+			return { class: 'badge-error', text: m.livetv_accountTable_statusBlocked() };
 		}
 		if (errorCode === '456' || errorCode === '459') {
-			return { class: 'badge-warning', text: 'Rate Limited (456)' };
+			return { class: 'badge-warning', text: m.livetv_accountTable_statusRateLimited() };
 		}
 		if (errorCode === '429') {
-			return { class: 'badge-warning', text: 'Too Many Requests' };
+			return { class: 'badge-warning', text: m.livetv_accountTable_statusTooManyRequests() };
 		}
 		if (errorCode === '407') {
-			return { class: 'badge-warning', text: 'Proxy Required (407)' };
+			return { class: 'badge-warning', text: m.livetv_accountTable_statusProxyRequired() };
 		}
 
 		if (account.lastTestSuccess === false) {
@@ -234,24 +234,28 @@
 
 				<div class="mb-3 grid grid-cols-2 gap-2 text-xs">
 					<div class="rounded-lg bg-base-200 p-2">
-						<div class="mb-1 opacity-60">Channels</div>
+						<div class="mb-1 opacity-60">{m.livetv_accountTable_channelsColumn()}</div>
 						{#if account.channelCount !== null}
 							<div class="font-medium">
-								{account.channelCount.toLocaleString(undefined)} channels
+								{m.livetv_accountModal_channelCount({
+									count: account.channelCount.toLocaleString(undefined)
+								})}
 							</div>
 							<div class="opacity-70">
-								{account.categoryCount !== null ? `${account.categoryCount} categories` : '-'}
+								{account.categoryCount !== null
+									? m.livetv_accountModal_categoryCount({ count: account.categoryCount })
+									: '-'}
 							</div>
 						{:else}
 							<div class="opacity-50">-</div>
 						{/if}
 					</div>
 					<div class="rounded-lg bg-base-200 p-2">
-						<div class="mb-1 opacity-60">Sync</div>
+						<div class="mb-1 opacity-60">{m.livetv_accountTable_syncColumn()}</div>
 						{#if syncingId === account.id}
 							<div class="flex items-center gap-1 font-medium text-info">
 								<Loader2 class="h-3 w-3 animate-spin" />
-								Syncing...
+								{m.livetv_accountTable_syncingStatus()}
 							</div>
 						{:else}
 							<div class="font-medium">{syncStatus.text}</div>
@@ -272,7 +276,7 @@
 				<div class="mb-3 flex flex-wrap items-center gap-1.5">
 					<span class="badge {status.class} badge-sm">{status.text}</span>
 					<span class="badge {account.enabled ? 'badge-success' : 'badge-ghost'} badge-sm">
-						{account.enabled ? 'Enabled' : 'Disabled'}
+						{account.enabled ? m.common_enabled() : m.common_disabled()}
 					</span>
 					{#if account.expiresAt}
 						<span class="badge gap-1 badge-ghost badge-sm">
@@ -281,7 +285,9 @@
 						</span>
 					{/if}
 					{#if account.lastSyncError}
-						<span class="badge badge-sm badge-error" title={account.lastSyncError}>Sync Error</span>
+						<span class="badge badge-sm badge-error" title={account.lastSyncError}
+							>{m.livetv_accountTable_syncError()}</span
+						>
 					{/if}
 				</div>
 
@@ -289,7 +295,7 @@
 					<button
 						class="btn btn-ghost btn-sm"
 						onclick={() => onSync(account)}
-						title="Sync channels"
+						title={m.livetv_accountTable_syncChannels()}
 						disabled={syncingId === account.id || testingId === account.id}
 					>
 						{#if syncingId === account.id}
@@ -297,12 +303,12 @@
 						{:else}
 							<RefreshCw class="h-4 w-4" />
 						{/if}
-						Sync
+						{m.action_sync()}
 					</button>
 					<button
 						class="btn btn-ghost btn-sm"
 						onclick={() => onTest(account)}
-						title="Test connection"
+						title={m.common_testConnection()}
 						disabled={testingId === account.id || syncingId === account.id}
 					>
 						{#if testingId === account.id}
@@ -310,32 +316,36 @@
 						{:else}
 							<FlaskConical class="h-4 w-4" />
 						{/if}
-						Test
+						{m.action_test()}
 					</button>
 					<button
 						class="btn btn-ghost btn-sm"
 						onclick={() => onToggle(account)}
-						title={account.enabled ? 'Disable' : 'Enable'}
+						title={account.enabled ? m.action_disable() : m.action_enable()}
 					>
 						{#if account.enabled}
 							<ToggleRight class="h-4 w-4 text-success" />
-							Disable
+							{m.action_disable()}
 						{:else}
 							<ToggleLeft class="h-4 w-4" />
-							Enable
+							{m.action_enable()}
 						{/if}
 					</button>
-					<button class="btn btn-ghost btn-sm" onclick={() => onEdit(account)} title="Edit">
+					<button
+						class="btn btn-ghost btn-sm"
+						onclick={() => onEdit(account)}
+						title={m.action_edit()}
+					>
 						<Settings class="h-4 w-4" />
-						Edit
+						{m.action_edit()}
 					</button>
 					<button
 						class="btn btn-ghost text-error btn-sm"
 						onclick={() => onDelete(account)}
-						title="Delete"
+						title={m.action_delete()}
 					>
 						<Trash2 class="h-4 w-4" />
-						Delete
+						{m.action_delete()}
 					</button>
 				</div>
 			</div>
@@ -401,11 +411,13 @@
 							{#if account.channelCount !== null}
 								<div class="flex flex-col gap-1">
 									<span class="badge badge-ghost badge-sm">
-										{account.channelCount.toLocaleString(undefined)} channels
+										{m.livetv_accountModal_channelCount({
+											count: account.channelCount.toLocaleString(undefined)
+										})}
 									</span>
 									{#if account.categoryCount !== null}
 										<span class="badge badge-outline badge-sm">
-											{account.categoryCount} categories
+											{m.livetv_accountModal_categoryCount({ count: account.categoryCount })}
 										</span>
 									{/if}
 								</div>
@@ -418,7 +430,7 @@
 								{#if syncingId === account.id}
 									<span class="badge gap-1 badge-sm badge-info">
 										<Loader2 class="h-3 w-3 animate-spin" />
-										Syncing...
+										{m.livetv_accountTable_syncingStatus()}
 									</span>
 								{:else}
 									<span class="badge {syncStatus.class} badge-sm">{syncStatus.text}</span>
@@ -434,7 +446,9 @@
 									>
 								{/if}
 								{#if account.lastSyncError}
-									<span class="text-xs text-error" title={account.lastSyncError}>Error</span>
+									<span class="text-xs text-error" title={account.lastSyncError}
+										>{m.livetv_accountTable_statusError()}</span
+									>
 								{/if}
 							</div>
 						</td>
@@ -452,7 +466,7 @@
 							<div class="flex flex-col gap-1">
 								<span class="badge {status.class} badge-sm">{status.text}</span>
 								<span class="badge {account.enabled ? 'badge-success' : 'badge-ghost'} badge-sm">
-									{account.enabled ? 'Enabled' : 'Disabled'}
+									{account.enabled ? m.common_enabled() : m.common_disabled()}
 								</span>
 							</div>
 						</td>
@@ -461,7 +475,7 @@
 								<button
 									class="btn btn-ghost btn-sm"
 									onclick={() => onSync(account)}
-									title="Sync channels"
+									title={m.livetv_accountTable_syncChannels()}
 									disabled={syncingId === account.id || testingId === account.id}
 								>
 									{#if syncingId === account.id}
@@ -473,7 +487,7 @@
 								<button
 									class="btn btn-ghost btn-sm"
 									onclick={() => onTest(account)}
-									title="Test connection"
+									title={m.common_testConnection()}
 									disabled={testingId === account.id || syncingId === account.id}
 								>
 									{#if testingId === account.id}
@@ -485,7 +499,7 @@
 								<button
 									class="btn btn-ghost btn-sm"
 									onclick={() => onToggle(account)}
-									title={account.enabled ? 'Disable' : 'Enable'}
+									title={account.enabled ? m.action_disable() : m.action_enable()}
 								>
 									{#if account.enabled}
 										<ToggleRight class="h-4 w-4 text-success" />
@@ -493,13 +507,17 @@
 										<ToggleLeft class="h-4 w-4" />
 									{/if}
 								</button>
-								<button class="btn btn-ghost btn-sm" onclick={() => onEdit(account)} title="Edit">
+								<button
+									class="btn btn-ghost btn-sm"
+									onclick={() => onEdit(account)}
+									title={m.action_edit()}
+								>
 									<Settings class="h-4 w-4" />
 								</button>
 								<button
 									class="btn btn-ghost text-error btn-sm"
 									onclick={() => onDelete(account)}
-									title="Delete"
+									title={m.action_delete()}
 								>
 									<Trash2 class="h-4 w-4" />
 								</button>

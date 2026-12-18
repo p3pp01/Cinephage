@@ -426,7 +426,9 @@
 									<span class="font-medium">{account.name}</span>
 								</div>
 								<div class="text-sm text-base-content/60">
-									{account.programCount.toLocaleString(undefined)} programs
+									{m.livetv_epgSourcePicker_programsCount({
+										count: account.programCount.toLocaleString(undefined)
+									})}
 								</div>
 								{#if account.lastEpgSyncAt}
 									<div class="text-sm text-base-content/50">
