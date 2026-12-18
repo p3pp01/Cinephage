@@ -136,6 +136,22 @@ function resolveLaunchTimeoutMs(): number {
 }
 
 /**
+ * Resolve how long closing a browser may take before it is torn down by force.
+ * Firefox's close() over the Juggler pipe can hang for good; without a bound,
+ * the fetch awaiting it - and the search, grab or task awaiting that - never
+ * returns, and the browser's slot is never freed.
+ */
+function resolveCloseTimeoutMs(): number {
+	const raw = parseInt(process.env.CAPTCHA_CLOSE_TIMEOUT_MS || '15000', 10);
+	return Number.isFinite(raw) && raw >= 1000 ? raw : 15000;
+}
+
+/** What the launcher hangs on a browser started on a virtual display. */
+interface VirtualDisplayHandle {
+	kill(): void;
+}
+
+/**
  * Camoufox Browser Manager for anti-detect browsing
  */
 export class CamoufoxManager {
@@ -150,6 +166,7 @@ export class CamoufoxManager {
 	private readonly maxBrowsers: number;
 	private readonly maxBrowserAgeMs: number;
 	private readonly launchTimeoutMs: number;
+	private readonly closeTimeoutMs: number;
 	private acquiredSlots = 0;
 	private waiters: SlotWaiter[] = [];
 	private reaperInterval: ReturnType<typeof setInterval> | null = null;
@@ -158,10 +175,12 @@ export class CamoufoxManager {
 		maxBrowsers?: number;
 		maxBrowserAgeMs?: number;
 		launchTimeoutMs?: number;
+		closeTimeoutMs?: number;
 	}) {
 		this.maxBrowsers = options?.maxBrowsers ?? resolveMaxBrowsers();
 		this.maxBrowserAgeMs = options?.maxBrowserAgeMs ?? resolveBrowserMaxAgeMs();
 		this.launchTimeoutMs = options?.launchTimeoutMs ?? resolveLaunchTimeoutMs();
+		this.closeTimeoutMs = options?.closeTimeoutMs ?? resolveCloseTimeoutMs();
 		// Start async availability check
 		this.availabilityPromise = this.checkAvailability();
 	}
@@ -177,7 +196,7 @@ export class CamoufoxManager {
 				headless: 'virtual',
 				geoip: false
 			});
-			await browser.close();
+			await this.closeWithTimeout(browser, 'availability-check');
 			this.isAvailable = true;
 			this.availabilityError = undefined;
 			logger.info('[CamoufoxManager] Camoufox is available');
@@ -385,11 +404,7 @@ export class CamoufoxManager {
 			// any partially-created browser so we never leak a Firefox.
 			this.releaseSlot();
 			if (launchedBrowser) {
-				try {
-					await launchedBrowser.close().catch(() => {});
-				} catch {
-					// ignore
-				}
+				await this.closeWithTimeout(launchedBrowser, 'failed-launch');
 			}
 			logger.error(
 				{
@@ -433,7 +448,7 @@ export class CamoufoxManager {
 
 			// Close browser (this closes all contexts and pages). The launcher
 			// wraps close() so the virtual display is torn down with it.
-			await managed.browser.close().catch(() => {});
+			await this.closeWithTimeout(managed.browser, managed.id);
 
 			logger.debug({ id: managed.id }, '[CamoufoxManager] Closed browser');
 		} catch (error) {
@@ -448,6 +463,42 @@ export class CamoufoxManager {
 			// Always free the concurrency slot, even if close() threw.
 			this.releaseSlotFor(managed);
 			this.stopReaperIfIdle();
+		}
+	}
+
+	/**
+	 * Close a browser, but never wait longer than the close timeout. When
+	 * close() hangs, kill the virtual display it runs on: Firefox exits once its
+	 * X server goes away, which also fires 'disconnected'. Never throws.
+	 */
+	private async closeWithTimeout(browser: Browser, label: string): Promise<void> {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timedOut = new Promise<'timeout'>((resolve) => {
+			timer = setTimeout(() => resolve('timeout'), this.closeTimeoutMs);
+		});
+		try {
+			const outcome = await Promise.race([
+				browser.close().then(
+					() => 'closed' as const,
+					() => 'closed' as const
+				),
+				timedOut
+			]);
+			if (outcome === 'timeout') {
+				const display = (browser as unknown as { _virtualDisplay?: VirtualDisplayHandle })
+					._virtualDisplay;
+				logger.warn(
+					{ id: label, timeoutMs: this.closeTimeoutMs, killedDisplay: !!display },
+					'[CamoufoxManager] Browser close timed out; tearing it down'
+				);
+				try {
+					display?.kill();
+				} catch {
+					// Best effort: the caller must move on either way.
+				}
+			}
+		} finally {
+			if (timer) clearTimeout(timer);
 		}
 	}
 
@@ -468,9 +519,7 @@ export class CamoufoxManager {
 				managed.isClosed = true;
 
 				try {
-					await managed.browser.close().catch(() => {});
-				} catch {
-					// Ignore errors during cleanup
+					await this.closeWithTimeout(managed.browser, managed.id);
 				} finally {
 					this.releaseSlotFor(managed);
 				}
