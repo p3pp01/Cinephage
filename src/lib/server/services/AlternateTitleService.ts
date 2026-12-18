@@ -729,6 +729,48 @@ export async function fetchAndStoreSeriesAlternateTitles(
 }
 
 /**
+ * Fetch TMDB alternate titles for a movie or series that has none stored yet.
+ *
+ * Only the manual add flow fetched them, so titles created by a library scan
+ * or a smart list had nothing but their display and original titles. The
+ * grab identity check then refused releases named in English for a title
+ * displayed in Italian (and the search missed those names). Returns the
+ * number of rows stored; never throws.
+ */
+export async function ensureTmdbAlternateTitles(
+	mediaType: 'movie' | 'series',
+	mediaId: string,
+	tmdbId: number | null | undefined
+): Promise<number> {
+	if (!tmdbId) return 0;
+	try {
+		const existing = await db.query.alternateTitles.findFirst({
+			where: and(
+				eq(alternateTitles.mediaType, mediaType),
+				eq(alternateTitles.mediaId, mediaId),
+				eq(alternateTitles.source, 'tmdb')
+			),
+			columns: { id: true }
+		});
+		if (existing) return 0;
+		return mediaType === 'movie'
+			? await fetchAndStoreMovieAlternateTitles(mediaId, tmdbId)
+			: await fetchAndStoreSeriesAlternateTitles(mediaId, tmdbId);
+	} catch (error) {
+		logger.warn(
+			{
+				mediaType,
+				mediaId,
+				tmdbId,
+				error: error instanceof Error ? error.message : String(error)
+			},
+			'Failed to ensure alternate titles'
+		);
+		return 0;
+	}
+}
+
+/**
  * Store one language-tagged alternate-title row per TMDB translation that
  * carries a title (movies: `data.title`, TV: `data.name`).
  *
