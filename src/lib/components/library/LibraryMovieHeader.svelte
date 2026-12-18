@@ -210,7 +210,7 @@
 			: 'bg-error/5 text-error/80 ring-error/25'
 	);
 	const statusQualityText = $derived.by(() => {
-		if (isStreamerProfile && movie.hasFile) return 'Auto';
+		if (isStreamerProfile && movie.hasFile) return m.library_mediaCard_auto();
 		if (!bestQuality.quality) return null;
 		return `${bestQuality.quality}${bestQuality.hdr ? ` ${bestQuality.hdr}` : ''}`;
 	});

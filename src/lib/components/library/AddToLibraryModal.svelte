@@ -512,7 +512,7 @@
 				selectedScoringProfile = defaultProfile.id;
 			}
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Failed to load data';
+			error = e instanceof Error ? e.message : m.livetv_channels_failedToLoadData();
 		} finally {
 			isLoading = false;
 		}
@@ -553,7 +553,7 @@
 
 		if (musicKind === 'artist') {
 			if (!musicArtistMbid) {
-				error = 'Could not resolve this artist';
+				error = m.library_add_couldNotResolveArtist();
 				return;
 			}
 			let added = 0;
@@ -579,12 +579,12 @@
 				);
 				if (!result.remaining || batches >= 12) break;
 			}
-			toasts.success(`${title} added to library`, {
-				description: searchOnAdd ? 'Searching for releases...' : undefined
+			toasts.success(m.library_movieDetail_partAdded({ title }), {
+				description: searchOnAdd ? m.library_add_searchingForReleases() : undefined
 			});
 		} else {
 			if (!musicReleaseGroupMbid) {
-				error = 'Could not resolve this album';
+				error = m.library_add_couldNotResolveAlbum();
 				return;
 			}
 			const result = await addMusicAlbum({
@@ -596,16 +596,16 @@
 				qualityProfileId
 			});
 			const viewAction = result.album?.id
-				? { label: 'View', href: `/library/music/${result.album.id}` }
+				? { label: m.action_view(), href: `/library/music/${result.album.id}` }
 				: undefined;
 			if (result.album?.searchWarning) {
-				toasts.warning(`${title} added to library`, {
+				toasts.warning(m.library_movieDetail_partAdded({ title }), {
 					description: result.album.searchWarning,
 					action: viewAction
 				});
 			} else {
-				toasts.success(`${title} added to library`, {
-					description: searchOnAdd ? 'Searching for releases...' : undefined,
+				toasts.success(m.library_movieDetail_partAdded({ title }), {
+					description: searchOnAdd ? m.library_add_searchingForReleases() : undefined,
 					action: viewAction
 				});
 			}
@@ -621,7 +621,7 @@
 	 */
 	async function handleSubmit(manualSearch = false) {
 		if (!selectedRootFolder) {
-			error = 'Please select a root folder';
+			error = m.library_add_selectRootFolder();
 			return;
 		}
 
@@ -681,13 +681,13 @@
 			const searchWarning = result.movie?.searchWarning ?? result.series?.searchWarning;
 			const viewAction = mediaId
 				? {
-						label: 'View',
+						label: m.action_view(),
 						href: mediaType === 'movie' ? `/library/movie/${mediaId}` : `/library/tv/${mediaId}`
 					}
 				: undefined;
 
 			if (manualSearch && mediaId) {
-				toasts.success(`${title} added to library`, { action: viewAction });
+				toasts.success(m.library_movieDetail_partAdded({ title }), { action: viewAction });
 				// Defer onClose/onSuccess until the interactive search is dismissed:
 				// some parents unmount this component from either callback.
 				manualSearchTarget = mediaType === 'movie' ? { movieId: mediaId } : { seriesId: mediaId };
@@ -695,13 +695,14 @@
 			}
 
 			if (searchWarning) {
-				toasts.warning(`${title} added to library`, {
+				toasts.warning(m.library_movieDetail_partAdded({ title }), {
 					description: searchWarning,
 					action: viewAction
 				});
 			} else {
-				toasts.success(`${title} added to library`, {
-					description: willSearchOnAdd && !manualSearch ? 'Searching for releases...' : undefined,
+				toasts.success(m.library_movieDetail_partAdded({ title }), {
+					description:
+						willSearchOnAdd && !manualSearch ? m.library_add_searchingForReleases() : undefined,
 					action: viewAction
 				});
 			}
@@ -709,7 +710,8 @@
 			onClose();
 			onSuccess?.();
 		} catch (e) {
-			const errorMessage = e instanceof Error ? e.message : 'Failed to add to library';
+			const errorMessage =
+				e instanceof Error ? e.message : m.smartlists_detail_failedToAddToLibrary();
 			error = errorMessage;
 			toasts.error(errorMessage);
 		} finally {
@@ -742,21 +744,31 @@
 
 			if (addedCount > 0) {
 				toasts.success(
-					`Added ${addedCount} movie${addedCount > 1 ? 's' : ''} from ${collection?.name}`,
+					addedCount > 1
+						? m.library_add_addedFromCollectionMany({
+								count: addedCount,
+								collection: collection?.name ?? ''
+							})
+						: m.library_add_addedFromCollectionOne({ collection: collection?.name ?? '' }),
 					{
-						description: willSearchOnAdd ? 'Searching for releases...' : undefined
+						description: willSearchOnAdd ? m.library_add_searchingForReleases() : undefined
 					}
 				);
 			}
 
 			if (errorCount > 0) {
-				toasts.error(`Failed to add ${errorCount} movie${errorCount > 1 ? 's' : ''}`);
+				toasts.error(
+					errorCount > 1
+						? m.library_add_failedToAddMoviesMany({ count: errorCount })
+						: m.library_add_failedToAddMoviesOne()
+				);
 			}
 
 			onClose();
 			onSuccess?.();
 		} catch (e) {
-			const errorMessage = e instanceof Error ? e.message : 'Failed to add collection';
+			const errorMessage =
+				e instanceof Error ? e.message : m.library_movieDetail_addCollectionFailed();
 			error = errorMessage;
 			toasts.error(errorMessage);
 		} finally {
@@ -784,12 +796,12 @@
 	labelledBy="add-library-modal-title"
 >
 	<div class="mb-6 flex items-center justify-between">
-		<h3 id="add-library-modal-title" class="text-xl font-bold">Add to Library</h3>
+		<h3 id="add-library-modal-title" class="text-xl font-bold">{m.hero_addToLibrary()}</h3>
 		<button
 			class="btn btn-circle btn-ghost btn-sm"
 			onclick={handleClose}
 			disabled={isSubmitting}
-			aria-label="Close"
+			aria-label={m.action_close()}
 		>
 			<X class="h-4 w-4" />
 		</button>
@@ -881,17 +893,19 @@
 	</div>
 
 	<div class="modal-action mt-6 border-t border-base-300 pt-4">
-		<button class="btn btn-ghost" onclick={handleClose} disabled={isSubmitting}> Cancel </button>
+		<button class="btn btn-ghost" onclick={handleClose} disabled={isSubmitting}>
+			{m.action_cancel()}
+		</button>
 		<button
 			class="btn btn-outline"
 			class:hidden={mediaType === 'music' ||
 				(mediaType === 'movie' && addEntireCollection && missingCollectionMovies.length > 0)}
-			title="Add without searching automatically, then pick a release yourself"
+			title={m.library_add_manualSearchTitle()}
 			onclick={() => handleSubmit(true)}
 			disabled={isLoading || isSubmitting || filteredRootFolders.length === 0}
 		>
 			<ListFilter class="mr-2 h-4 w-4" />
-			Add + Manual Search
+			{m.library_add_addManualSearch()}
 		</button>
 		<button
 			class="btn btn-primary"
@@ -900,12 +914,12 @@
 		>
 			{#if isSubmitting}
 				<Loader2 class="mr-2 h-4 w-4 animate-spin" />
-				Adding...
+				{m.library_movieDetail_adding()}
 			{:else if willSearchOnAdd}
 				<Search class="mr-2 h-4 w-4" />
-				Add + Search
+				{m.library_add_addSearch()}
 			{:else}
-				Add to Library
+				{m.hero_addToLibrary()}
 			{/if}
 		</button>
 	</div>

@@ -280,3 +280,13 @@ export function artistRowView(artist: ArtistCardData): MediaRowView {
 function formatBytesOrNull(bytes: number): string | null {
 	return bytes > 0 ? formatBytes(bytes) : null;
 }
+
+/** The noun the bulk bar and bulk dialogs put after a count ("3 movies", "1 series"). */
+export function libraryItemCountLabel(type: 'movie' | 'tv', count: number): string {
+	if (type === 'movie') {
+		return count === 1
+			? m.library_bulkActions_itemMovieOne()
+			: m.library_bulkActions_itemMovieMany();
+	}
+	return m.library_bulkActions_itemSeries();
+}

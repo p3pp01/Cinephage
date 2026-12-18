@@ -441,7 +441,7 @@
 			<h4
 				class="mb-3 border-b border-base-300 pb-1.5 text-xs font-semibold tracking-wider text-base-content/50 uppercase"
 			>
-				Monitoring
+				{m.library_edit_sectionMonitoring()}
 			</h4>
 			<div class="space-y-3">
 				<EditMonitoringToggles
@@ -501,7 +501,9 @@
 					</div>
 					<div class="form-control w-full">
 						<div class="label py-0.5">
-							<span class="label-text text-xs text-base-content/80">Desired Qualities</span>
+							<span class="label-text text-xs text-base-content/80"
+								>{m.library_desiredQualities_label()}</span
+							>
 						</div>
 						<div class="flex flex-wrap gap-1.5 pt-0.5">
 							{#each resolutionOptions as option (option.value)}
@@ -521,7 +523,11 @@
 				{#if showRemoveUnwantedFiles}
 					<label class="label cursor-pointer">
 						<span class="label-text text-warning"
-							>Remove {redundantFileIdList.length} file(s) for unused resolutions</span
+							>{redundantFileIdList.length === 1
+								? m.library_editMovie_removeUnusedFilesOne()
+								: m.library_editMovie_removeUnusedFilesMany({
+										count: redundantFileIdList.length
+									})}</span
 						>
 						<input
 							type="checkbox"
@@ -538,19 +544,21 @@
 			<h4
 				class="mb-3 border-b border-base-300 pb-1.5 text-xs font-semibold tracking-wider text-base-content/50 uppercase"
 			>
-				Scheduling
+				{m.library_edit_sectionScheduling()}
 			</h4>
 			<div class="grid grid-cols-3 items-end gap-3">
 				<div class="form-control w-full">
 					<label class="label py-0.5" for="movie-delay-profile">
-						<span class="label-text text-xs text-base-content/80">Delay Profile</span>
+						<span class="label-text text-xs text-base-content/80"
+							>{m.library_edit_delayProfile()}</span
+						>
 					</label>
 					<select
 						id="movie-delay-profile"
 						bind:value={delayProfileId}
 						class="select-bordered select w-full select-sm"
 					>
-						<option value={null}>None</option>
+						<option value={null}>{m.settings_quality_delay_option_none()}</option>
 						{#each delayProfiles as profile (profile.id)}
 							<option value={profile.id}>{profile.name}</option>
 						{/each}
@@ -598,7 +606,7 @@
 			<h4
 				class="mb-3 border-b border-base-300 pb-1.5 text-xs font-semibold tracking-wider text-base-content/50 uppercase"
 			>
-				Files
+				{m.common_files()}
 			</h4>
 			<div class="space-y-3">
 				<div class="form-control w-full">
@@ -615,7 +623,7 @@
 						{/if}
 						{#if selectedRootFolderOutOfPolicy && selectedRootFolderObj}
 							<option value={selectedRootFolderObj.id}
-								>{selectedRootFolderObj.path} (current)</option
+								>{selectedRootFolderObj.path} {m.library_edit_currentSuffix()}</option
 							>
 						{/if}
 						{#each eligibleRootFolders as folder (folder.id)}
@@ -628,22 +636,30 @@
 						{/each}
 					</select>
 					{#if enforceAnimeSubtype}
+						{@const limitedParts = m
+							.library_edit_limitedToRootFolders({ type: '%TYPE%' })
+							.split('%TYPE%')}
 						<div class="mt-1 text-xs text-base-content/70">
-							Limited to <strong>{requiredMediaSubType === 'anime' ? 'Anime' : 'Standard'}</strong> root
-							folders.
+							{limitedParts[0]}<strong
+								>{requiredMediaSubType === 'anime'
+									? m.library_seriesEdit_anime()
+									: m.library_seriesEdit_standard()}</strong
+							>{limitedParts[1] ?? ''}
 						</div>
 					{/if}
 				</div>
 				<div class="form-control w-full">
 					<div class="label py-0.5">
-						<span class="label-text text-xs text-base-content/80">Collection</span>
+						<span class="label-text text-xs text-base-content/80"
+							>{m.library_detail_collection()}</span
+						>
 					</div>
 					{#if collectionSearchOpen}
 						<div class="space-y-1.5 rounded-lg border border-base-300 bg-base-200 p-2">
 							<div class="relative">
 								<input
 									type="text"
-									placeholder="Search TMDB collections..."
+									placeholder={m.library_collectionPicker_searchPlaceholder()}
 									class="input w-full rounded-full border-base-content/20 bg-base-100 pr-7 pl-8 input-xs"
 									bind:value={collectionQuery}
 									oninput={handleCollectionQueryInput}
@@ -684,7 +700,7 @@
 									collectionSearchOpen = false;
 									collectionQuery = '';
 									collectionResults = [];
-								}}>Cancel</button
+								}}>{m.action_cancel()}</button
 							>
 						</div>
 					{:else}
@@ -697,7 +713,7 @@
 									? ''
 									: 'text-base-content/40 italic'}"
 							>
-								{collectionName ?? 'No collection'}
+								{collectionName ?? m.library_editMovie_noCollection()}
 							</span>
 							{#if collectionName}
 								<button
@@ -707,7 +723,7 @@
 										collectionId = null;
 										collectionName = null;
 									}}
-									title="Remove collection"
+									title={m.library_editMovie_removeCollection()}
 								>
 									<Trash2 class="h-3.5 w-3.5" />
 								</button>
@@ -716,7 +732,7 @@
 								type="button"
 								class="btn btn-ghost btn-xs"
 								onclick={openCollectionSearch}
-								title="Change collection"
+								title={m.library_editMovie_changeCollection()}
 							>
 								<Pencil class="h-3.5 w-3.5" />
 							</button>
@@ -726,8 +742,7 @@
 
 				{#if canMoveExistingFiles}
 					<label class="label cursor-pointer">
-						<span class="label-text text-xs text-warning"
-							>Move existing files to new root folder</span
+						<span class="label-text text-xs text-warning">{m.library_edit_moveExistingFiles()}</span
 						>
 						<input
 							type="checkbox"
@@ -744,10 +759,10 @@
 					<div class="form-control w-full">
 						<label class="label py-0.5" for="movie-folder-path">
 							<span class="label-text flex items-center gap-1 text-xs text-base-content/80">
-								Folder name
+								{m.library_edit_folderName()}
 								<span
 									class="tooltip tooltip-right before:z-10 before:max-w-48 after:z-10 sm:before:max-w-xs"
-									data-tip="Folder name relative to the root folder. Edit only if the name on disk no longer matches; saving will update the database and trigger a rescan to re-link existing files."
+									data-tip={m.library_edit_folderNameTip()}
 								>
 									<Info class="h-3 w-3 text-base-content/40" />
 								</span>
@@ -778,7 +793,7 @@
 									type="button"
 									class="btn join-item border border-base-300 btn-ghost btn-sm"
 									onclick={() => (showFolderPicker = true)}
-									title="Browse"
+									title={m.action_browse()}
 								>
 									<FolderOpen class="h-4 w-4" />
 								</button>
@@ -789,7 +804,7 @@
 						{/if}
 						{#if folderPathChanged}
 							<p class="mt-1 text-xs text-warning">
-								Folder name changed. A rescan will run after saving.
+								{m.library_edit_folderNameChanged()}
 							</p>
 						{/if}
 					</div>

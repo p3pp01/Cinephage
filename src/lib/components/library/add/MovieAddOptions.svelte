@@ -135,7 +135,9 @@
 					{m.library_add_addEntireCollection({ name: collection.name })}
 				</span>
 				<span class="label-text-alt block text-base-content/60">
-					{m.library_add_alsoAddFromCollection({ count: missingCollectionMovies.length })}
+					{missingCollectionMovies.length === 1
+						? m.library_add_alsoAddFromCollectionOne()
+						: m.library_add_alsoAddFromCollection({ count: missingCollectionMovies.length })}
 				</span>
 			</div>
 		</label>

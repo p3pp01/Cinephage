@@ -46,8 +46,10 @@
 			class="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-base-content/10 bg-base-300 px-2.5 py-2 shadow-xl sm:flex-nowrap sm:gap-3 sm:rounded-full sm:px-4 sm:py-2.5"
 		>
 			<span class="shrink-0 text-sm font-medium whitespace-nowrap">
-				{selectedCount}
-				<span class="hidden sm:inline">{itemLabel}</span> selected
+				<span class="sm:hidden">{m.common_selected({ count: selectedCount })}</span>
+				<span class="hidden sm:inline"
+					>{m.library_bulkActionBar_selectedLabel({ count: selectedCount, items: itemLabel })}</span
+				>
 			</span>
 
 			<div class="h-4 w-px bg-base-content/20"></div>

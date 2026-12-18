@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
 	import type { DesiredQuality } from '#lib/types/library.js';
 
 	interface Props {
@@ -45,7 +46,7 @@
 
 <div class="form-control">
 	<div class="label">
-		<span class="label-text font-medium">Desired Qualities</span>
+		<span class="label-text font-medium">{m.library_desiredQualities_label()}</span>
 	</div>
 	<div class="flex flex-wrap gap-2">
 		{#each RESOLUTION_OPTIONS as option (option.value)}
@@ -58,7 +59,7 @@
 				class:opacity-50={!allowed}
 				aria-pressed={selected}
 				disabled={!allowed}
-				title={allowed ? '' : 'Outside the selected quality profile resolution range'}
+				title={allowed ? '' : m.library_desiredQualities_outsideRange()}
 				onclick={() => toggleResolution(option.value)}
 			>
 				{option.label}
@@ -67,19 +68,17 @@
 	</div>
 	<div class="label">
 		<span class="label-text-alt wrap-break-word whitespace-normal text-base-content/60">
-			Select two or more resolutions to keep multiple quality versions of this movie. Fewer than two
-			keeps the default single-best behavior.
+			{m.library_desiredQualities_hint()}
 		</span>
 	</div>
 	{#if hasOutOfRangeSelection}
 		<p class="mt-1 text-xs text-warning">
-			Some selected resolutions are outside the current quality profile's range and will be ignored
-			until the profile allows them.
+			{m.library_desiredQualities_outOfRangeWarning()}
 		</p>
 	{/if}
 	{#if multiQualityActive}
 		<p class="mt-1 text-xs text-success">
-			Multi-quality mode active: each resolution is downloaded and upgraded independently.
+			{m.library_desiredQualities_multiActive()}
 		</p>
 	{/if}
 </div>

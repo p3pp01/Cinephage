@@ -299,14 +299,14 @@
 									E{activeGroup.parsedEpisodes[0]}-E{activeGroup.parsedEpisodes[
 										activeGroup.parsedEpisodes.length - 1
 									]}
-									<span class="ml-1.5 text-base-content/40">(auto)</span>
+									<span class="ml-1.5 text-base-content/40">{m.library_import_autoSuffix()}</span>
 								</div>
 								<button
 									type="button"
 									class="btn btn-ghost text-base-content/50 btn-xs"
 									onclick={() => (episodeOverrideActive = true)}
 								>
-									Override
+									{m.library_import_overrideEpisode()}
 								</button>
 							</div>
 						</div>
@@ -330,7 +330,7 @@
 										onEpisodeNumberChange();
 									}}
 								>
-									Auto
+									{m.library_fileCard_auto()}
 								</button>
 							</div>
 						</div>

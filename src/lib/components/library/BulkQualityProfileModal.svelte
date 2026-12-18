@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { X, Loader2 } from '@lucide/svelte';
 	import ModalWrapper from '#lib/components/ui/modal/ModalWrapper.svelte';
-	import { mediaTypeCountLabel, type MediaType } from '#lib/utils/media-type.js';
+	import type { MediaType } from '#lib/utils/media-type.js';
+	import { libraryItemCountLabel } from './media-view.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { QualityProfileOption } from '#lib/types/profile.js';
 
@@ -44,7 +45,7 @@
 	);
 
 	const resolvedItemLabel = $derived(
-		itemLabel ?? (mediaType ? mediaTypeCountLabel(mediaType, selectedCount) : '')
+		itemLabel ?? (mediaType ? libraryItemCountLabel(mediaType, selectedCount) : '')
 	);
 
 	function handleSave() {
