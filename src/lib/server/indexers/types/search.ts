@@ -120,6 +120,15 @@ export interface TvSearchCriteria extends BaseSearchCriteria {
 	 * the episode number stands in for anime, which holds only for season 1.
 	 */
 	absoluteEpisode?: number;
+	/**
+	 * True when absoluteEpisode is only counted from the episode's position, not
+	 * stored or implied by a single season. Automatic searches then take an
+	 * absolute-only release just when its title also names the episode, the
+	 * evidence ImportService needs to place the file.
+	 */
+	absoluteEpisodeDerived?: boolean;
+	/** The library's title for the episode, evidence for a counted absolute number. */
+	episodeTitle?: string;
 	/** Release year */
 	year?: number;
 	/**

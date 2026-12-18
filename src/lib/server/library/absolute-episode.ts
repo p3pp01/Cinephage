@@ -44,20 +44,60 @@ export function computeAbsoluteEpisodeNumber(
 	return undefined;
 }
 
-/** The absolute number of a library series' episode, or undefined when unknown. */
-export async function getAbsoluteEpisodeNumber(
+/**
+ * Whether the absolute number of season/episode is known rather than counted:
+ * stored on the episode itself, or the series has a single regular season (its
+ * episode number is the absolute one). A counted number only holds when the
+ * library splits episodes the way release groups number them - Italy split
+ * Detective Conan's long episodes into parts, so its counted S06E14 (148) is
+ * not the Japanese episode 148. ImportService accepts such a number only when
+ * the file also names the episode, and the search must ask the same.
+ */
+export function isAbsoluteEpisodeNumberKnown(
+	allEpisodes: readonly EpisodeNumbering[],
+	season: number,
+	episode: number
+): boolean {
+	const regular = allEpisodes.filter((ep) => ep.seasonNumber > 0);
+	const target = regular.find((ep) => ep.seasonNumber === season && ep.episodeNumber === episode);
+	if (!target) return false;
+	if (typeof target.absoluteEpisodeNumber === 'number' && target.absoluteEpisodeNumber > 0) {
+		return true;
+	}
+	return new Set(regular.map((ep) => ep.seasonNumber)).size === 1;
+}
+
+export interface AbsoluteEpisodeInfo {
+	/** The absolute number, stored or counted; undefined when the episode is unknown. */
+	absoluteEpisode?: number;
+	/** True when the number is only counted (see isAbsoluteEpisodeNumberKnown). */
+	absoluteEpisodeDerived?: boolean;
+	/** The library's episode title, evidence for a counted number. */
+	episodeTitle?: string;
+}
+
+/** Absolute number of a library series' episode, whether it is only counted, and its title. */
+export async function getAbsoluteEpisodeInfo(
 	seriesId: string,
 	season: number,
 	episode: number
-): Promise<number | undefined> {
-	if (season <= 0) return undefined;
+): Promise<AbsoluteEpisodeInfo> {
+	if (season <= 0) return {};
 	const rows = await db
 		.select({
 			seasonNumber: episodes.seasonNumber,
 			episodeNumber: episodes.episodeNumber,
-			absoluteEpisodeNumber: episodes.absoluteEpisodeNumber
+			absoluteEpisodeNumber: episodes.absoluteEpisodeNumber,
+			title: episodes.title
 		})
 		.from(episodes)
 		.where(and(eq(episodes.seriesId, seriesId), gt(episodes.seasonNumber, 0)));
-	return computeAbsoluteEpisodeNumber(rows, season, episode);
+	const absoluteEpisode = computeAbsoluteEpisodeNumber(rows, season, episode);
+	if (absoluteEpisode === undefined) return {};
+	const target = rows.find((ep) => ep.seasonNumber === season && ep.episodeNumber === episode);
+	return {
+		absoluteEpisode,
+		absoluteEpisodeDerived: isAbsoluteEpisodeNumberKnown(rows, season, episode) ? undefined : true,
+		episodeTitle: target?.title ?? undefined
+	};
 }

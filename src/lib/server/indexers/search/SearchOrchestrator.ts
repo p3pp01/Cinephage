@@ -81,6 +81,7 @@ import { db } from '#lib/server/db/index.js';
 import { movies, series } from '#lib/server/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { isAiredEpisode } from '#lib/server/library/aired-episodes.js';
+import { releaseNamesCountedAbsoluteEpisode } from '#lib/server/library/tv-episode-resolver.js';
 import { formatEpisodePointerToken } from '#lib/server/downloads/episode-pointer.js';
 import { blocklistService } from '#lib/server/blocklist/BlocklistService.js';
 import { DANGEROUS_EXTENSIONS, EXECUTABLE_EXTENSIONS } from '#lib/config/constants.js';
@@ -2191,13 +2192,29 @@ export class SearchOrchestrator {
 			const targetAbsoluteEpisode = isTvSearch(criteria)
 				? (criteria.absoluteEpisode ?? targetEpisode)
 				: targetEpisode;
+			// A counted absolute number (no stored one, several seasons) is only a lead:
+			// Italy split Detective Conan's long episodes, so the library's counted 148
+			// is not the Japanese "- 148". ImportService places such a file only when it
+			// also names the episode, so an automatic grab asks for the same evidence
+			// instead of downloading releases the import will refuse.
+			const countedAbsolute =
+				isTvSearch(criteria) && criteria.absoluteEpisodeDerived === true && !isInteractiveSearch
+					? { position: targetAbsoluteEpisode, title: criteria.episodeTitle }
+					: undefined;
 			const animeAbsoluteMatches = isAnimeSearch
-				? parsedReleases.filter(
-						({ episodeInfo }) =>
-							!episodeInfo.isSeasonPack &&
-							episodeInfo.season === undefined &&
-							episodeInfo.absoluteEpisode === targetAbsoluteEpisode
-					)
+				? parsedReleases.filter(({ release, episodeInfo }) => {
+						if (episodeInfo.isSeasonPack || episodeInfo.season !== undefined) return false;
+						if (episodeInfo.absoluteEpisode === undefined) return false;
+						if (countedAbsolute) {
+							return releaseNamesCountedAbsoluteEpisode(
+								episodeInfo.absoluteEpisode,
+								countedAbsolute.position,
+								[release.title],
+								countedAbsolute.title
+							);
+						}
+						return episodeInfo.absoluteEpisode === targetAbsoluteEpisode;
+					})
 				: [];
 			// Some trackers number a long run as one season, by absolute episode: Il
 			// Corsaro Blu's "Detective Conan S01e131 144". Past season 1 the absolute

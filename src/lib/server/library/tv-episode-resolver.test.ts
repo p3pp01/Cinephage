@@ -5,6 +5,7 @@ import {
 	matchEpisodesByIdentifier,
 	matchEpisodesByIdentifiers,
 	matchEpisodesForIdentifiers,
+	releaseNamesCountedAbsoluteEpisode,
 	resolveEpisodeIdentifierWithFallback,
 	resolveTvEpisodeIdentifier,
 	resolveTvEpisodeIdentifiers
@@ -416,5 +417,46 @@ describe('tv-episode-resolver', () => {
 		it('still files a part named as the library writes it', () => {
 			expect(importAs('Detective Conan - 129 - Minaccia allo stadio (1).mkv')).toEqual(['s5e24']);
 		});
+	});
+});
+
+describe('releaseNamesCountedAbsoluteEpisode', () => {
+	it('refuses an absolute-only release with no episode title', () => {
+		expect(
+			releaseNamesCountedAbsoluteEpisode(
+				148,
+				148,
+				['Detective Conan - 148 [WAVE][E3CD4D91].mkv'],
+				'Fermate quel tram!'
+			)
+		).toBe(false);
+	});
+
+	it('takes a release that names the episode near its counted position', () => {
+		expect(
+			releaseNamesCountedAbsoluteEpisode(
+				135,
+				128,
+				['Detective Conan - 135 - Rapina in banca [1080p].mkv'],
+				'Rapina in banca'
+			)
+		).toBe(true);
+	});
+
+	it('refuses a titled release too far from the counted position', () => {
+		expect(
+			releaseNamesCountedAbsoluteEpisode(
+				626,
+				160,
+				['Detective Conan - 626 - La leggenda del tempio (2).mkv'],
+				'La leggenda del tempio (2)'
+			)
+		).toBe(false);
+	});
+
+	it('refuses a release when the library has no title', () => {
+		expect(
+			releaseNamesCountedAbsoluteEpisode(148, 148, ['Detective Conan - 148 - Something'], undefined)
+		).toBe(false);
 	});
 });
