@@ -466,10 +466,17 @@
 		return defaultProfile ? m.library_tv_profileDefault({ name: defaultProfile.name }) : null;
 	});
 
+	// Queue rows still on their way into the library. A 'seeding-imported' row is
+	// already imported and only seeding: an episode it lists without a file was
+	// simply not in the release, so it is missing, not downloading.
+	const pendingQueueItems = $derived(
+		queueItems.filter((item) => item.status !== 'seeding-imported')
+	);
+
 	// Build a set of episode IDs that are currently downloading
 	const downloadingEpisodeIds = $derived.by(() => {
 		const ids = new SvelteSet<string>();
-		for (const item of queueItems) {
+		for (const item of pendingQueueItems) {
 			if (item.episodeIds) {
 				for (const epId of item.episodeIds) {
 					ids.add(epId);
@@ -482,7 +489,7 @@
 	// Build a set of season numbers that have a season pack downloading
 	const downloadingSeasons = $derived.by(() => {
 		const seasons = new SvelteSet<number>();
-		for (const item of queueItems) {
+		for (const item of pendingQueueItems) {
 			// Season pack: has seasonNumber but no specific episodeIds
 			if (item.seasonNumber !== null && (!item.episodeIds || item.episodeIds.length === 0)) {
 				seasons.add(item.seasonNumber);
@@ -513,7 +520,7 @@
 	});
 
 	// Calculate downloading count
-	const downloadingCount = $derived(queueItems.length);
+	const downloadingCount = $derived(pendingQueueItems.length);
 
 	// Derive selection count
 	const selectedCount = $derived(selectedEpisodes.size);
