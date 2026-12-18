@@ -3780,6 +3780,9 @@
 	"settings_fileManagement_permissionsSectionTitle": "Permessi dei file",
 	"settings_fileManagement_preferHardlinkDesc": "Sullo stesso filesystem crea un hardlink invece di copiare. Il file compare all'istante in entrambe le posizioni senza occupare altro spazio su disco. Disattiva se il tuo media server considera duplicati i file con hardlink.",
 	"settings_fileManagement_preferHardlinkLabel": "Usa hardlink quando possibile",
+	"settings_fileManagement_hardlinkBlockedTitle": "Qui gli hardlink non sono possibili: le importazioni creano copie complete",
+	"settings_fileManagement_hardlinkBlockedDesc": "Cinephage ha provato a creare un hardlink su un file di prova e il sistema lo ha rifiutato (file system o mount diversi). Due volumi Docker contano come mount diversi anche se puntano allo stesso disco: monta la loro cartella padre comune come un unico volume, poi fai puntare la libreria e il client di download a percorsi al suo interno.",
+	"settings_fileManagement_hardlinkBlockedPair": "{client}: {downloadPath} → {rootFolder}: {rootFolderPath}",
 	"settings_fileManagement_recycleBinSectionDescription": "Conserva i file sostituiti invece di eliminarli definitivamente quando viene importata una versione migliore.",
 	"settings_fileManagement_recycleBinSectionTitle": "Cestino",
 	"settings_fileManagement_recycleEnabledDesc": "Quando un file viene sostituito da un upgrade, spostalo in una cartella nascosta .trash nella cartella radice della libreria invece di eliminarlo definitivamente.",
@@ -6470,5 +6473,13 @@
 	"requests_searchQueued": "Ricerca in coda",
 	"requests_searchRunning": "Ricerca in corso",
 	"requests_searchRetryAt": "Nuovo tentativo di ricerca: {time}",
-	"requests_searchNeedsAttention": "Ricerca automatica interrotta dopo {count} tentativi"
+	"requests_searchNeedsAttention": "Ricerca automatica interrotta dopo {count} tentativi",
+	"settings_languages_profiles_originalLanguageOption": "Lingua originale",
+	"settings_languages_profiles_originalLanguageHint": "“Lingua originale” indica la lingua originale di ciascun titolo (giapponese per un anime, coreano per un film coreano) in quella posizione dell'ordine.",
+	"settings_languages_profiles_preferOriginalIgnored": "Non usato: l'elenco include già la lingua originale.",
+	"settings_languages_profiles_satisfiedByAudioLabel": "Non necessario quando l'audio è:",
+	"settings_languages_profiles_satisfiedByAudioAdd": "Aggiungi lingua audio",
+	"settings_languages_profiles_satisfiedByAudioRemove": "Rimuovi {language}",
+	"settings_languages_profiles_satisfiedByAudioSummary": "non necessario con audio {languages}",
+	"settings_languages_profiles_satisfiedByAudioHelp": "Un requisito con lingue audio impostate risulta soddisfatto quando l'audio rilevato del file (ffprobe) ne contiene una. I file non ancora analizzati richiedono comunque i sottotitoli."
 }
