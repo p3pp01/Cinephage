@@ -59,7 +59,7 @@ import {
 	type ResolvedIndexerFeatures
 } from '../features.js';
 import { parseRelease } from '../parser';
-import { extractAudioLanguages, extractLanguages } from '../parser/patterns/language';
+import { extractAudioLanguages } from '../parser/patterns/language';
 import {
 	rankLanguageEvidenceSet,
 	type EffectiveAudioPreference
@@ -2734,7 +2734,8 @@ export class SearchOrchestrator {
 	 * behaves identically regardless of which pipeline scores the release.
 	 */
 	private titleMatchesPreferredLanguage(title: string, preferredBase: string): boolean {
-		const { languages } = extractLanguages(title);
+		// Audio evidence only: "ENG SUB ITA" must not be boosted as Italian.
+		const { languages } = extractAudioLanguages(title);
 		return languages.some(
 			(code) => normalizeLanguageCode(code).split('-')[0].toLowerCase() === preferredBase
 		);
@@ -2742,7 +2743,7 @@ export class SearchOrchestrator {
 
 	/**
 	 * Boost releases that match the preferred audio language (rank path).
-	 * Uses extractLanguages() to detect language from release titles.
+	 * Uses extractAudioLanguages() to detect language from release titles.
 	 * Matching releases are returned as new copies with inflated seeders so the
 	 * ReleaseRanker (which weights seeders at 0.4) ranks them above non-matching
 	 * ones. Input objects are never mutated and non-matching releases pass through.

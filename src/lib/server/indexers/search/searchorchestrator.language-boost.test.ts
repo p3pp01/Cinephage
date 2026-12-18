@@ -191,6 +191,26 @@ describe('SearchOrchestrator language boost semantics', () => {
 		expect(result.releases[0].title).toContain('RUS');
 	});
 
+	it('does not boost a release whose preferred-language tag names its subtitles', async () => {
+		const releases = [
+			createRelease({ title: 'Example Movie 2023 1080p WEB-DL ENG SUB ITA x264', seeders: 50 }),
+			createRelease({ title: 'Example Movie 2023 1080p WEB-DL ITA ENG x264', seeders: 50 })
+		];
+		const { indexer } = buildIndexer('torrent', releases);
+		const criteria: SearchCriteria = {
+			searchType: 'basic',
+			query: 'Example Movie',
+			language: 'it'
+		};
+
+		const result = await orchestrator.search([indexer], criteria, { useCache: false });
+
+		const subbed = result.releases.find((r) => r.title.includes('SUB ITA'));
+		const dubbed = result.releases.find((r) => r.title.includes('ITA ENG'));
+		expect(subbed?.seeders).toBe(50);
+		expect(dubbed?.seeders).toBeGreaterThan(50);
+	});
+
 	it('matches normalized inputs in the rank path (EN-US criteria vs eng release)', async () => {
 		const releases = [
 			createRelease({ title: 'Example Movie 2023 1080p BluRay x264', seeders: 50 }),
