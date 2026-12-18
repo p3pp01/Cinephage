@@ -20,6 +20,7 @@
 	import { getResponseErrorMessage } from '#lib/utils/http.js';
 	import { refreshAll } from '$app/navigation';
 	import { formatRelativeTime } from '#lib/components/activity/activity-display-utils.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface JackettIndexer {
 		id: string;
@@ -148,7 +149,7 @@
 			});
 			const data = await res.json();
 			if (!res.ok) {
-				connectError = data.error ?? 'Failed to connect to Jackett.';
+				connectError = data.error ?? m.settings_indexers_import_connectFailed({ app: 'Jackett' });
 				return;
 			}
 
@@ -159,7 +160,7 @@
 			});
 			const indexerData = await indexerRes.json();
 			if (!indexerRes.ok) {
-				connectError = indexerData.error ?? 'Failed to fetch indexers.';
+				connectError = indexerData.error ?? m.settings_indexers_import_fetchFailed();
 				return;
 			}
 
@@ -179,7 +180,7 @@
 			};
 			step = 'selectIndexers';
 		} catch {
-			connectError = 'Unable to reach Jackett. Check the URL and try again.';
+			connectError = m.settings_indexers_import_unreachableCheckUrl({ app: 'Jackett' });
 		} finally {
 			connecting = false;
 		}
@@ -214,10 +215,10 @@
 			} catch (e) {
 				const error =
 					e instanceof ApiError
-						? getResponseErrorMessage(e.response, 'Import failed')
+						? getResponseErrorMessage(e.response, m.settings_indexers_import_importFailed())
 						: e instanceof Error
 							? e.message
-							: 'Unknown error';
+							: m.status_unknown_error();
 				result.failed += 1;
 				result.errors.push(`${indexer.name}: ${String(error)}`);
 			}
@@ -236,7 +237,7 @@
 			const res = await fetch(withBase('/api/indexers/jackett/indexers'));
 			const data = await res.json();
 			if (!res.ok) {
-				connectError = data.error ?? 'Failed to fetch indexers.';
+				connectError = data.error ?? m.settings_indexers_import_fetchFailed();
 				return;
 			}
 			indexers = data.indexers as JackettIndexer[];
@@ -246,7 +247,7 @@
 			}
 			step = 'selectIndexers';
 		} catch {
-			connectError = 'Unable to reach Jackett.';
+			connectError = m.settings_indexers_import_unreachable({ app: 'Jackett' });
 		} finally {
 			browsingIndexers = false;
 		}
@@ -259,7 +260,7 @@
 			const res = await fetch(withBase('/api/indexers/jackett/sync'), { method: 'POST' });
 			const data = await res.json();
 			if (!res.ok) {
-				syncError = data.error ?? 'Sync failed.';
+				syncError = data.error ?? m.settings_indexers_import_syncFailed();
 				return;
 			}
 			await refreshConnection();
@@ -267,7 +268,7 @@
 			step = 'done';
 			await refreshAll();
 		} catch {
-			syncError = 'Sync failed. Check that Jackett is still accessible.';
+			syncError = m.settings_indexers_import_syncFailedCheck({ app: 'Jackett' });
 		} finally {
 			syncing = false;
 		}
@@ -321,16 +322,25 @@
 	);
 	const someSelected = $derived(selected.size > 0 && !allSelected);
 
+	function syncSummary(r: SyncResult): string {
+		const parts = [
+			m.settings_indexers_import_resultUpdated({ count: r.updated }),
+			m.settings_indexers_import_resultRemoved({ count: r.removed })
+		];
+		if (r.added > 0) parts.push(m.settings_indexers_import_resultAdded({ count: r.added }));
+		return parts.join(' · ');
+	}
+
 	const stepTitle = $derived(
 		step === 'manage'
-			? 'Jackett Connection'
+			? m.settings_indexers_import_connectionTitle({ app: 'Jackett' })
 			: step === 'selectIndexers'
-				? 'Select Indexers'
+				? m.settings_indexers_import_selectIndexers()
 				: step === 'done'
-					? 'Done'
+					? m.settings_indexers_done()
 					: connection
-						? 'Change Connection'
-						: 'Connect to Jackett'
+						? m.settings_indexers_import_changeConnectionTitle()
+						: m.settings_indexers_import_connectTo({ app: 'Jackett' })
 	);
 </script>
 
@@ -343,7 +353,7 @@
 					type="button"
 					class="btn -ml-1 btn-square btn-ghost btn-xs"
 					onclick={() => (step = connection ? 'manage' : 'connect')}
-					aria-label="Back"
+					aria-label={m.action_back()}
 				>
 					<ArrowLeft class="h-4 w-4" />
 				</button>
@@ -361,12 +371,12 @@
 		<div class="flex-1 space-y-4 overflow-y-auto p-6">
 			<p class="text-sm text-base-content/70">
 				{connection
-					? 'Enter new connection details. Existing imported indexers will not be affected.'
-					: 'Enter your Jackett URL and API key. Each indexer will be imported as a separate Torznab entry.'}
+					? m.settings_indexers_import_enterNewDetails()
+					: m.settings_indexers_import_jackettIntro()}
 			</p>
 			<div class="form-control">
 				<label class="label" for="jackett-url">
-					<span class="label-text">Jackett URL</span>
+					<span class="label-text">{m.settings_indexers_import_urlLabel({ app: 'Jackett' })}</span>
 				</label>
 				<input
 					id="jackett-url"
@@ -379,45 +389,48 @@
 			</div>
 			<div class="form-control">
 				<label class="label" for="jackett-key">
-					<span class="label-text">API Key</span>
+					<span class="label-text">{m.settings_integrations_apiKeyLabel()}</span>
 				</label>
 				<input
 					id="jackett-key"
 					type="password"
 					class="input-bordered input w-full font-mono"
-					placeholder="Your Jackett API key"
+					placeholder={m.settings_indexers_import_apiKeyPlaceholder({ app: 'Jackett' })}
 					bind:value={apiKey}
 					disabled={connecting}
 					onkeydown={(e) => e.key === 'Enter' && jackettUrl && apiKey && handleConnect()}
 				/>
 				<p class="mt-1 text-xs text-base-content/60">
-					Found in Jackett under the dashboard - API Key field at the top right
+					{m.settings_indexers_import_jackettApiKeyHint()}
 				</p>
 			</div>
 			<div class="form-control">
 				<label class="label" for="jackett-admin-password">
 					<span class="label-text"
-						>Admin Password <span class="text-base-content/50">(optional)</span></span
+						>{m.settings_indexers_import_adminPassword()}
+						<span class="text-base-content/50">{m.settings_indexers_import_optional()}</span></span
 					>
 				</label>
 				<input
 					id="jackett-admin-password"
 					type="password"
 					class="input-bordered input w-full"
-					placeholder="Leave blank if no password is set"
+					placeholder={m.settings_indexers_import_adminPasswordPlaceholder()}
 					bind:value={adminPassword}
 					disabled={connecting}
 				/>
 				<p class="mt-1 text-xs text-base-content/60">
-					Only required if you set one in Jackett under Config → Admin password
+					{m.settings_indexers_import_adminPasswordHint()}
 				</p>
 			</div>
-			<div class="divider my-2 text-xs text-base-content/50">Auto-sync</div>
+			<div class="divider my-2 text-xs text-base-content/50">
+				{m.settings_indexers_import_autoSyncDivider()}
+			</div>
 			<div class="flex items-center justify-between">
 				<div>
-					<p class="text-sm font-medium">Automatic sync</p>
+					<p class="text-sm font-medium">{m.settings_indexers_import_autoSync()}</p>
 					<p class="text-xs text-base-content/60">
-						Update existing indexers and remove deleted ones on a schedule
+						{m.settings_indexers_import_autoSyncDesc()}
 					</p>
 				</div>
 				<input type="checkbox" class="toggle toggle-primary toggle-sm" bind:checked={autoSync} />
@@ -425,26 +438,26 @@
 			{#if autoSync}
 				<div class="form-control">
 					<label class="label py-1" for="sync-interval">
-						<span class="label-text text-sm">Sync interval</span>
+						<span class="label-text text-sm">{m.settings_indexers_import_syncInterval()}</span>
 					</label>
 					<select
 						id="sync-interval"
 						class="select-bordered select select-sm"
 						bind:value={syncIntervalHours}
 					>
-						<option value={6}>Every 6 hours</option>
-						<option value={12}>Every 12 hours</option>
-						<option value={24}>Daily (recommended)</option>
-						<option value={48}>Every 2 days</option>
-						<option value={168}>Weekly</option>
+						<option value={6}>{m.smartlists_settings_every6Hours()}</option>
+						<option value={12}>{m.smartlists_settings_every12Hours()}</option>
+						<option value={24}>{m.settings_indexers_import_dailyRecommended()}</option>
+						<option value={48}>{m.smartlists_settings_every2Days()}</option>
+						<option value={168}>{m.smartlists_settings_weekly()}</option>
 					</select>
 				</div>
 			{/if}
 			<div class="flex items-center justify-between">
 				<div>
-					<p class="text-sm font-medium">Import new indexers during sync</p>
+					<p class="text-sm font-medium">{m.settings_indexers_import_syncAddNew()}</p>
 					<p class="text-xs text-base-content/60">
-						Automatically add Jackett indexers you haven't imported yet
+						{m.settings_indexers_import_syncAddNewDesc({ app: 'Jackett' })}
 					</p>
 				</div>
 				<input type="checkbox" class="toggle toggle-primary toggle-sm" bind:checked={syncAddNew} />
@@ -454,7 +467,9 @@
 			{/if}
 		</div>
 		<div class="flex shrink-0 justify-between gap-2 border-t border-base-300 px-6 py-4">
-			<button type="button" class="btn btn-ghost btn-sm" onclick={handleClose}>Cancel</button>
+			<button type="button" class="btn btn-ghost btn-sm" onclick={handleClose}
+				>{m.action_cancel()}</button
+			>
 			<button
 				type="button"
 				class="btn btn-primary btn-sm"
@@ -463,9 +478,9 @@
 			>
 				{#if connecting}
 					<Loader2 class="h-4 w-4 animate-spin" />
-					Connecting...
+					{m.common_connecting()}
 				{:else}
-					Connect
+					{m.action_connect()}
 				{/if}
 			</button>
 		</div>
@@ -481,7 +496,7 @@
 				<div class="flex items-start justify-between gap-4">
 					<div class="min-w-0">
 						<p class="text-xs font-semibold tracking-wide text-base-content/50 uppercase">
-							Connected to
+							{m.settings_indexers_import_connectedTo()}
 						</p>
 						<p class="mt-0.5 truncate text-sm font-medium">{connection?.url}</p>
 					</div>
@@ -495,21 +510,20 @@
 					<p class="text-xs text-warning">{connection.lastSyncError}</p>
 				{/if}
 				<div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-base-content/60">
-					<span>Last synced: {formatRelativeTime(connection?.lastSyncAt ?? null)}</span>
+					<span
+						>{m.settings_indexers_import_lastSynced({
+							time: formatRelativeTime(connection?.lastSyncAt ?? null)
+						})}</span
+					>
 					{#if connection?.lastSyncResult && !connection?.lastSyncError}
 						{@const r = connection.lastSyncResult}
 						{#if r.failed > 0}
 							<span class="flex items-center gap-1 text-warning">
 								<AlertCircle class="h-3.5 w-3.5" />
-								{r.updated} updated · {r.removed} removed{r.added > 0 ? ` · ${r.added} added` : ''} ·
-								{r.failed} failed
+								{syncSummary(r)} · {m.settings_indexers_import_resultFailed({ count: r.failed })}
 							</span>
 						{:else}
-							<span
-								>{r.updated} updated · {r.removed} removed{r.added > 0
-									? ` · ${r.added} added`
-									: ''}</span
-							>
+							<span>{syncSummary(r)}</span>
 						{/if}
 					{/if}
 				</div>
@@ -517,8 +531,10 @@
 
 			<div class="flex items-center justify-between">
 				<div>
-					<p class="text-sm font-medium">Sync now</p>
-					<p class="text-xs text-base-content/60">Update existing indexers, remove deleted ones</p>
+					<p class="text-sm font-medium">{m.settings_indexers_import_syncNow()}</p>
+					<p class="text-xs text-base-content/60">
+						{m.settings_indexers_import_syncNowDesc()}
+					</p>
 				</div>
 				<button
 					type="button"
@@ -528,10 +544,10 @@
 				>
 					{#if syncing}
 						<Loader2 class="h-4 w-4 animate-spin" />
-						Syncing...
+						{m.livetv_epgStatus_syncing()}
 					{:else}
 						<RefreshCw class="h-4 w-4" />
-						Sync
+						{m.action_sync()}
 					{/if}
 				</button>
 			</div>
@@ -540,12 +556,16 @@
 				<div class="alert py-2 text-sm alert-error">{syncError}</div>
 			{/if}
 
-			<div class="divider my-1 text-xs text-base-content/50">Auto-sync settings</div>
+			<div class="divider my-1 text-xs text-base-content/50">
+				{m.settings_indexers_import_autoSyncSettings()}
+			</div>
 
 			<div class="flex items-center justify-between">
 				<div>
-					<p class="text-sm font-medium">Automatic sync</p>
-					<p class="text-xs text-base-content/60">Keep indexers in sync automatically</p>
+					<p class="text-sm font-medium">{m.settings_indexers_import_autoSync()}</p>
+					<p class="text-xs text-base-content/60">
+						{m.settings_indexers_import_autoSyncManageDesc()}
+					</p>
 				</div>
 				<input
 					type="checkbox"
@@ -560,7 +580,7 @@
 			{#if autoSync}
 				<div class="form-control">
 					<label class="label py-1" for="manage-sync-interval">
-						<span class="label-text text-sm">Sync interval</span>
+						<span class="label-text text-sm">{m.settings_indexers_import_syncInterval()}</span>
 					</label>
 					<select
 						id="manage-sync-interval"
@@ -571,20 +591,20 @@
 							scheduleSettingsSave();
 						}}
 					>
-						<option value={6}>Every 6 hours</option>
-						<option value={12}>Every 12 hours</option>
-						<option value={24}>Daily (recommended)</option>
-						<option value={48}>Every 2 days</option>
-						<option value={168}>Weekly</option>
+						<option value={6}>{m.smartlists_settings_every6Hours()}</option>
+						<option value={12}>{m.smartlists_settings_every12Hours()}</option>
+						<option value={24}>{m.settings_indexers_import_dailyRecommended()}</option>
+						<option value={48}>{m.smartlists_settings_every2Days()}</option>
+						<option value={168}>{m.smartlists_settings_weekly()}</option>
 					</select>
 				</div>
 			{/if}
 
 			<div class="flex items-center justify-between">
 				<div>
-					<p class="text-sm font-medium">Import new indexers during sync</p>
+					<p class="text-sm font-medium">{m.settings_indexers_import_syncAddNew()}</p>
 					<p class="text-xs text-base-content/60">
-						Automatically add Jackett indexers you haven't imported yet
+						{m.settings_indexers_import_syncAddNewDesc({ app: 'Jackett' })}
 					</p>
 				</div>
 				<input
@@ -606,20 +626,21 @@
 
 			{#if confirmingDelete}
 				<div class="space-y-2 rounded-box border border-error/30 bg-error/5 p-3">
-					<p class="text-sm font-medium text-error">Delete this connection?</p>
+					<p class="text-sm font-medium text-error">
+						{m.settings_indexers_import_deleteConfirmTitle()}
+					</p>
 					<p class="text-xs text-base-content/70">
-						Already imported indexers will remain in Cinephage. Only the saved connection and
-						auto-sync will be removed.
+						{m.settings_indexers_import_deleteConfirmBody()}
 					</p>
 					<div class="flex gap-2 pt-1">
 						<button type="button" class="btn btn-error btn-xs" onclick={handleDeleteConnection}>
 							<Trash2 class="h-3.5 w-3.5" />
-							Yes, delete
+							{m.settings_indexers_import_deleteConfirmYes()}
 						</button>
 						<button
 							type="button"
 							class="btn btn-ghost btn-xs"
-							onclick={() => (confirmingDelete = false)}>Cancel</button
+							onclick={() => (confirmingDelete = false)}>{m.action_cancel()}</button
 						>
 					</div>
 				</div>
@@ -636,7 +657,7 @@
 						}}
 					>
 						<Settings class="h-4 w-4" />
-						Change connection
+						{m.settings_indexers_import_changeConnection()}
 					</button>
 					<button
 						type="button"
@@ -644,7 +665,7 @@
 						onclick={() => (confirmingDelete = true)}
 					>
 						<Trash2 class="h-4 w-4" />
-						Delete connection
+						{m.settings_indexers_import_deleteConnection()}
 					</button>
 				</div>
 			{/if}
@@ -658,17 +679,17 @@
 			>
 				{#if browsingIndexers}
 					<Loader2 class="h-4 w-4 animate-spin" />
-					Loading...
+					{m.common_loading()}
 				{:else}
 					<Download class="h-4 w-4" />
-					Browse &amp; import
+					{m.settings_indexers_import_browseImport()}
 				{/if}
 			</button>
 			<button type="button" class="btn btn-primary btn-sm" onclick={handleClose}>
 				{#if savingSettings}
 					<Loader2 class="h-4 w-4 animate-spin" />
 				{/if}
-				Close
+				{m.action_close()}
 			</button>
 		</div>
 
@@ -677,14 +698,18 @@
 		{#if indexers.length === 0}
 			<div class="flex flex-col items-center justify-center gap-3 p-10">
 				<Loader2 class="h-6 w-6 animate-spin text-base-content/40" />
-				<p class="text-sm text-base-content/60">Loading indexers from Jackett...</p>
+				<p class="text-sm text-base-content/60">
+					{m.settings_indexers_import_loadingFrom({ app: 'Jackett' })}
+				</p>
 			</div>
 		{:else}
 			<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
 				<div class="shrink-0 border-b border-base-300 px-6 py-3">
 					<p class="text-sm text-base-content/70">
-						{indexers.length} indexer{indexers.length !== 1 ? 's' : ''} found.
-						{selected.size} selected for import.
+						{indexers.length === 1
+							? m.settings_indexers_import_foundOne()
+							: m.settings_indexers_import_foundMany({ count: indexers.length })}
+						{m.settings_indexers_import_selectedForImport({ count: selected.size })}
 					</p>
 				</div>
 				<div class="flex-1 overflow-y-auto">
@@ -696,7 +721,7 @@
 							indeterminate={someSelected}
 							onchange={(e) => toggleAll((e.target as HTMLInputElement).checked)}
 						/>
-						<span class="text-sm font-medium">Select all</span>
+						<span class="text-sm font-medium">{m.settings_indexers_selectAll()}</span>
 					</div>
 					{#each indexers as indexer (indexer.id)}
 						<label
@@ -715,7 +740,9 @@
 								<div class="flex flex-wrap items-center gap-1.5">
 									<span class="text-sm font-medium">{indexer.name}</span>
 									{#if indexer.alreadyImported}
-										<span class="badge badge-ghost badge-xs">already added</span>
+										<span class="badge badge-ghost badge-xs"
+											>{m.settings_indexers_import_alreadyAdded()}</span
+										>
 									{/if}
 								</div>
 								<div class="mt-0.5 text-xs text-base-content/50">
@@ -732,7 +759,7 @@
 					class="btn btn-ghost btn-sm"
 					onclick={() => (step = connection ? 'manage' : 'connect')}
 				>
-					Back
+					{m.action_back()}
 				</button>
 				<button
 					type="button"
@@ -742,9 +769,11 @@
 				>
 					{#if importing}
 						<Loader2 class="h-4 w-4 animate-spin" />
-						Importing...
+						{m.library_import_importing()}
 					{:else}
-						Import {selected.size} indexer{selected.size !== 1 ? 's' : ''}
+						{selected.size === 1
+							? m.settings_indexers_import_importOne()
+							: m.settings_indexers_import_importMany({ count: selected.size })}
 					{/if}
 				</button>
 			</div>
@@ -759,31 +788,35 @@
 					<CheckCircle class="mt-0.5 h-5 w-5 shrink-0 text-success" />
 					<div>
 						<p class="text-sm font-medium">
-							{doneResult.type === 'sync' ? 'Sync complete' : 'Import complete'}
+							{doneResult.type === 'sync'
+								? m.settings_indexers_import_syncComplete()
+								: m.toast_library_import_importComplete()}
 						</p>
 						<p class="mt-0.5 text-sm text-base-content/70">
 							{#if doneResult.type === 'sync'}
-								{result.updated} updated · {result.removed} removed{result.added > 0
-									? ` · ${result.added} added`
-									: ''}
+								{syncSummary(result)}
 							{:else}
-								Imported {result.added} indexer{result.added !== 1 ? 's' : ''}
+								{result.added === 1
+									? m.settings_indexers_import_importedOne()
+									: m.settings_indexers_import_importedMany({ count: result.added })}
 							{/if}
 						</p>
 					</div>
 				{:else if result.updated === 0 && result.added === 0 && result.removed === 0}
 					<XCircle class="mt-0.5 h-5 w-5 shrink-0 text-error" />
 					<p class="text-sm font-medium">
-						All {result.failed} operation{result.failed !== 1 ? 's' : ''} failed.
+						{result.failed === 1
+							? m.settings_indexers_import_allFailedOne()
+							: m.settings_indexers_import_allFailedMany({ count: result.failed })}
 					</p>
 				{:else}
 					<AlertCircle class="mt-0.5 h-5 w-5 shrink-0 text-warning" />
 					<div>
-						<p class="text-sm font-medium">Completed with errors</p>
+						<p class="text-sm font-medium">{m.settings_indexers_import_completedWithErrors()}</p>
 						<p class="mt-0.5 text-sm text-base-content/70">
-							{result.updated} updated · {result.removed} removed{result.added > 0
-								? ` · ${result.added} added`
-								: ''} · {result.failed} failed
+							{syncSummary(result)} · {m.settings_indexers_import_resultFailed({
+								count: result.failed
+							})}
 						</p>
 					</div>
 				{/if}
@@ -800,7 +833,9 @@
 			{/if}
 		</div>
 		<div class="flex shrink-0 justify-end border-t border-base-300 px-6 py-4">
-			<button type="button" class="btn btn-primary btn-sm" onclick={handleClose}>Done</button>
+			<button type="button" class="btn btn-primary btn-sm" onclick={handleClose}
+				>{m.settings_indexers_done()}</button
+			>
 		</div>
 	{/if}
 </ModalWrapper>
