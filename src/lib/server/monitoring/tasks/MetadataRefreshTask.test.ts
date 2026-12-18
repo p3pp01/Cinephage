@@ -51,6 +51,11 @@ vi.mock('#lib/server/tmdb.js', () => ({
 	}
 }));
 
+const mockEnsureAlternateTitles = vi.hoisted(() => vi.fn().mockResolvedValue(0));
+vi.mock('#lib/server/services/AlternateTitleService.js', () => ({
+	ensureTmdbAlternateTitles: mockEnsureAlternateTitles
+}));
+
 vi.mock('#lib/server/tasks/TaskCancelledException.js', () => {
 	class TaskCancelledException extends Error {
 		readonly taskId: string;
@@ -131,6 +136,16 @@ describe('MetadataRefreshTask', () => {
 		expect(updated!.imdbId).toBe('tt1234567');
 		expect(updated!.genres).toEqual(['Action', 'Drama']);
 		expect(updated!.year).toBe(2024);
+	});
+
+	it('fetches alternate titles for each refreshed movie that has none', async () => {
+		insertMovie({ id: 'm1', tmdbId: 100, title: 'Il film' });
+		mockGetMovie.mockResolvedValue({ title: 'Il film', release_date: '2024-01-15' });
+		mockGetMovieExternalIds.mockResolvedValue({ imdb_id: null });
+
+		await executeMetadataRefreshTask(null);
+
+		expect(mockEnsureAlternateTitles).toHaveBeenCalledWith('movie', 'm1', 100);
 	});
 
 	it('handles TMDB API errors gracefully', async () => {

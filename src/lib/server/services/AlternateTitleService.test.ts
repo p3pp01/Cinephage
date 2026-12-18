@@ -29,6 +29,7 @@ import {
 	containsNonLatinScript,
 	fetchAndStoreMovieAlternateTitles,
 	fetchAndStoreSeriesAlternateTitles,
+	ensureTmdbAlternateTitles,
 	storeProviderTitleVariants,
 	getMovieSearchTitles,
 	getSeriesSearchTitles
@@ -378,6 +379,79 @@ describe('fetchAndStoreMovieAlternateTitles (translations)', () => {
 		expect(listStoredTitles('series-trans-1')).toEqual([
 			{ title: 'ダーク（ドラマ）', source: 'tmdb', language: 'ja', country: null }
 		]);
+	});
+});
+
+describe('ensureTmdbAlternateTitles', () => {
+	it('fetches titles for a series that has none, such as one added by a library scan', async () => {
+		testDb.db
+			.insert(series)
+			.values({
+				id: 'series-ensure-1',
+				tmdbId: 248866,
+				title: 'Nokotan in cerva di amici',
+				originalTitle: 'しかのこのこのここしたんたん',
+				path: 'Nokotan'
+			})
+			.run();
+		mockedAlternateTitles.getTvAlternateTitles.mockReset().mockResolvedValue({
+			id: 248866,
+			results: []
+		});
+		mockedAlternateTitles.getTvTranslations.mockReset().mockResolvedValue({
+			id: 248866,
+			translations: [
+				{ iso_639_1: 'en', iso_3166_1: 'US', data: { name: 'My Deer Friend Nokotan' } }
+			]
+		});
+
+		await expect(ensureTmdbAlternateTitles('series', 'series-ensure-1', 248866)).resolves.toBe(1);
+		expect(listStoredTitles('series-ensure-1')).toEqual([
+			{ title: 'My Deer Friend Nokotan', source: 'tmdb', language: 'en', country: null }
+		]);
+	});
+
+	it('does not call TMDB again once titles are stored', async () => {
+		mockedAlternateTitles.getTvAlternateTitles.mockClear();
+		mockedAlternateTitles.getTvTranslations.mockClear();
+
+		await expect(ensureTmdbAlternateTitles('series', 'series-ensure-1', 248866)).resolves.toBe(0);
+		expect(mockedAlternateTitles.getTvAlternateTitles).not.toHaveBeenCalled();
+		expect(mockedAlternateTitles.getTvTranslations).not.toHaveBeenCalled();
+	});
+
+	it('still fetches when only user-entered titles exist', async () => {
+		testDb.db
+			.insert(movies)
+			.values({ id: 'movie-ensure-1', tmdbId: 9901, title: 'Il film', path: 'Il film' })
+			.run();
+		testDb.db
+			.insert(alternateTitles)
+			.values({
+				mediaType: 'movie',
+				mediaId: 'movie-ensure-1',
+				title: 'My custom name',
+				cleanTitle: 'my custom name',
+				source: 'user'
+			})
+			.run();
+		mockedAlternateTitles.getMovieAlternateTitles.mockReset().mockResolvedValue({
+			id: 9901,
+			titles: [{ iso_3166_1: 'US', title: 'The Film' }]
+		});
+		mockedAlternateTitles.getMovieTranslations.mockReset().mockResolvedValue({
+			id: 9901,
+			translations: []
+		});
+
+		await expect(ensureTmdbAlternateTitles('movie', 'movie-ensure-1', 9901)).resolves.toBe(1);
+	});
+
+	it('does nothing without a TMDB id and never throws', async () => {
+		await expect(ensureTmdbAlternateTitles('series', 'series-ensure-1', null)).resolves.toBe(0);
+		mockedAlternateTitles.getTvAlternateTitles.mockReset().mockRejectedValue(new Error('down'));
+		mockedAlternateTitles.getTvTranslations.mockReset().mockRejectedValue(new Error('down'));
+		await expect(ensureTmdbAlternateTitles('series', 'series-missing', 1)).resolves.toBe(0);
 	});
 });
 

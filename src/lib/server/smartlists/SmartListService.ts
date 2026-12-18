@@ -5,6 +5,7 @@
  * Handles CRUD operations, refresh logic, and library integration.
  */
 
+import { ensureTmdbAlternateTitles } from '#lib/server/services/AlternateTitleService.js';
 import { db } from '#lib/server/db/index.js';
 import type { SmartListMediaType } from '#lib/server/smartlists/types.js';
 import {
@@ -989,6 +990,7 @@ export class SmartListService {
 					})
 					.onConflictDoNothing()
 					.returning();
+				if (insertedMovie) void ensureTmdbAlternateTitles('movie', insertedMovie.id, item.tmdbId);
 				const newMovie =
 					insertedMovie ??
 					(await db
@@ -1108,6 +1110,8 @@ export class SmartListService {
 					})
 					.onConflictDoNothing()
 					.returning();
+				if (insertedSeries)
+					void ensureTmdbAlternateTitles('series', insertedSeries.id, item.tmdbId);
 				const newSeries =
 					insertedSeries ??
 					(await db
@@ -1651,6 +1655,7 @@ export class SmartListService {
 					})
 					.onConflictDoNothing()
 					.returning();
+				if (insertedMovie) void ensureTmdbAlternateTitles('movie', insertedMovie.id, item.tmdbId);
 				const newMovie =
 					insertedMovie ??
 					(await db
@@ -1826,6 +1831,8 @@ export class SmartListService {
 					})
 					.onConflictDoNothing()
 					.returning();
+				if (insertedSeries)
+					void ensureTmdbAlternateTitles('series', insertedSeries.id, item.tmdbId);
 				const newSeries =
 					insertedSeries ??
 					(await db

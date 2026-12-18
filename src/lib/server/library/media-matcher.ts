@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { ensureTmdbAlternateTitles } from '#lib/server/services/AlternateTitleService.js';
 import { writeFile } from 'node:fs/promises';
 import { applyMediaFileMode } from '#lib/server/filesystem/mkdir-helpers.js';
 import { db } from '#lib/server/db/index.js';
@@ -1106,6 +1107,9 @@ export class MediaMatcherService {
 			if (newMovie) {
 				movieId = newMovie.id;
 				logger.debug({ movieId, title: tmdbMovie.title }, '[MediaMatcher] Created new movie');
+				// As the add flow does: release names often use a title other than
+				// the displayed one, and identity checks and searches need them.
+				void ensureTmdbAlternateTitles('movie', newMovie.id, tmdbId);
 			} else {
 				const [concurrentMovie] = await db
 					.select({ id: movies.id })
@@ -1489,6 +1493,7 @@ export class MediaMatcherService {
 				seriesId = newSeries.id;
 				createdSeries = true;
 				logger.debug({ seriesId, title: tmdbSeries.name }, '[MediaMatcher] Created new series');
+				void ensureTmdbAlternateTitles('series', newSeries.id, tmdbId);
 			} else {
 				const [concurrentSeries] = await db
 					.select({ id: series.id })

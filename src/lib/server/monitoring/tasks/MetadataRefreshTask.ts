@@ -1,4 +1,5 @@
 import { db } from '#lib/server/db/index.js';
+import { ensureTmdbAlternateTitles } from '#lib/server/services/AlternateTitleService.js';
 import { movies, series } from '#lib/server/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { tmdb } from '#lib/server/tmdb.js';
@@ -117,6 +118,10 @@ export async function executeMetadataRefreshTask(
 					);
 				}
 
+				// Titles created by a library scan or a smart list never got their
+				// alternate titles; fetch them once (no-op when some are stored).
+				await ensureTmdbAlternateTitles('movie', movie.id, movie.tmdbId);
+
 				itemsUpdated++;
 			} catch (err) {
 				errors++;
@@ -181,6 +186,8 @@ export async function executeMetadataRefreshTask(
 						firstAirDate: tmdbSeries.first_air_date ?? undefined
 					})
 					.where(eq(series.id, s.id));
+
+				await ensureTmdbAlternateTitles('series', s.id, s.tmdbId);
 
 				itemsUpdated++;
 			} catch (err) {
