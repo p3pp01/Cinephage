@@ -256,7 +256,7 @@
 			});
 			if (!result || !result.success) {
 				if (notify) {
-					toasts.error(getResponseErrorMessage(result, 'Connection test failed'));
+					toasts.error(getResponseErrorMessage(result, m.settings_indexers_connectionTestFailed()));
 				}
 				return false;
 			} else {
@@ -269,10 +269,10 @@
 			if (notify) {
 				toasts.error(
 					e instanceof ApiError
-						? getResponseErrorMessage(e.response, 'Connection test failed')
+						? getResponseErrorMessage(e.response, m.settings_indexers_connectionTestFailed())
 						: e instanceof Error
 							? e.message
-							: 'Connection test failed'
+							: m.settings_indexers_connectionTestFailed()
 				);
 			}
 			return false;
@@ -302,10 +302,10 @@
 				success: false,
 				error:
 					e instanceof ApiError
-						? getResponseErrorMessage(e.response, 'Connection test failed')
+						? getResponseErrorMessage(e.response, m.settings_indexers_connectionTestFailed())
 						: e instanceof Error
 							? e.message
-							: 'Unknown error'
+							: m.status_unknown_error()
 			};
 		}
 	}
@@ -330,8 +330,10 @@
 		} catch (e) {
 			toasts.error(
 				e instanceof ApiError
-					? getResponseErrorMessage(e.response, 'Failed to save indexer')
-					: `Failed to save: ${e instanceof Error ? e.message : 'Unknown error'}`
+					? getResponseErrorMessage(e.response, m.settings_indexers_saveFailed())
+					: m.settings_indexers_saveFailedWithError({
+							error: e instanceof Error ? e.message : m.status_unknown_error()
+						})
 			);
 		} finally {
 			saving = false;
@@ -348,10 +350,10 @@
 		} catch (e) {
 			toasts.error(
 				e instanceof ApiError
-					? getResponseErrorMessage(e.response, 'Failed to delete indexer')
+					? getResponseErrorMessage(e.response, m.settings_indexers_deleteFailed())
 					: e instanceof Error
 						? e.message
-						: 'Failed to delete indexer'
+						: m.settings_indexers_deleteFailed()
 			);
 		}
 	}
@@ -367,10 +369,10 @@
 		} catch (e) {
 			toasts.error(
 				e instanceof ApiError
-					? getResponseErrorMessage(e.response, 'Failed to delete indexer')
+					? getResponseErrorMessage(e.response, m.settings_indexers_deleteFailed())
 					: e instanceof Error
 						? e.message
-						: 'Failed to delete indexer'
+						: m.settings_indexers_deleteFailed()
 			);
 		}
 	}
@@ -379,12 +381,12 @@
 		bulkLoading = true;
 		try {
 			for (const id of selectedIds) {
-				await updateIndexerById(id, { enabled: true }, 'Failed to enable indexer');
+				await updateIndexerById(id, { enabled: true }, m.settings_indexers_enableFailed());
 			}
 			await refreshAll();
 			selectedIds.clear();
 		} catch (e) {
-			toasts.error(e instanceof Error ? e.message : 'Failed to enable selected indexers');
+			toasts.error(e instanceof Error ? e.message : m.settings_indexers_bulkEnableFailed());
 		} finally {
 			bulkLoading = false;
 		}
@@ -394,12 +396,12 @@
 		bulkLoading = true;
 		try {
 			for (const id of selectedIds) {
-				await updateIndexerById(id, { enabled: false }, 'Failed to disable indexer');
+				await updateIndexerById(id, { enabled: false }, m.settings_indexers_disableFailed());
 			}
 			await refreshAll();
 			selectedIds.clear();
 		} catch (e) {
-			toasts.error(e instanceof Error ? e.message : 'Failed to disable selected indexers');
+			toasts.error(e instanceof Error ? e.message : m.settings_indexers_bulkDisableFailed());
 		} finally {
 			bulkLoading = false;
 		}
@@ -427,10 +429,10 @@
 		} catch (e) {
 			toasts.error(
 				e instanceof ApiError
-					? getResponseErrorMessage(e.response, 'Failed to delete selected indexers')
+					? getResponseErrorMessage(e.response, m.settings_indexers_bulkDeleteFailed())
 					: e instanceof Error
 						? e.message
-						: 'Failed to delete selected indexers'
+						: m.settings_indexers_bulkDeleteFailed()
 			);
 		} finally {
 			bulkLoading = false;
@@ -463,7 +465,7 @@
 				})
 			);
 		} catch (e) {
-			toasts.error(e instanceof Error ? e.message : 'Failed to run bulk test');
+			toasts.error(e instanceof Error ? e.message : m.settings_indexers_bulkTestFailed());
 		} finally {
 			bulkLoading = false;
 		}
@@ -477,18 +479,18 @@
 			// Orphaned indexers: run a silent connection test first.
 			// Pass and we clear orphaned + re-enable; fail and we keep it blocked.
 			if (indexer.orphaned) {
-				toasts.info('Testing connection before restoring...');
+				toasts.info(m.settings_indexers_restoreTesting());
 				const passed = await handleTest(indexer, false, false);
 				if (!passed) {
-					toasts.error('Connection test failed - indexer is still unavailable');
+					toasts.error(m.settings_indexers_restoreTestFailed());
 					return;
 				}
 				await updateIndexerById(
 					indexer.id,
 					{ enabled: true, orphaned: false },
-					'Failed to restore indexer'
+					m.settings_indexers_restoreFailed()
 				);
-				toasts.success('Connection restored - indexer re-enabled');
+				toasts.success(m.settings_indexers_restoreSuccess());
 				await refreshAll();
 				return;
 			}
@@ -496,11 +498,11 @@
 			await updateIndexerById(
 				indexer.id,
 				{ enabled: !indexer.enabled },
-				'Failed to update indexer state'
+				m.settings_indexers_toggleFailed()
 			);
 			await refreshAll();
 		} catch (e) {
-			toasts.error(e instanceof Error ? e.message : 'Failed to update indexer state');
+			toasts.error(e instanceof Error ? e.message : m.settings_indexers_toggleFailed());
 		} finally {
 			togglingIds.delete(indexer.id);
 		}
@@ -510,11 +512,11 @@
 		try {
 			await Promise.all(
 				indexerIds.map((id, index) =>
-					updateIndexerById(id, { priority: index + 1 }, 'Failed to reorder priorities')
+					updateIndexerById(id, { priority: index + 1 }, m.settings_indexers_reorderFailed())
 				)
 			);
 		} catch (e) {
-			toasts.error(e instanceof Error ? e.message : 'Failed to reorder priorities');
+			toasts.error(e instanceof Error ? e.message : m.settings_indexers_reorderFailed());
 		} finally {
 			await refreshAll();
 		}
@@ -558,7 +560,11 @@
 						<li class="truncate">{error.filePath}: {error.error}</li>
 					{/each}
 					{#if data.definitionErrors.length > 3}
-						<li>... and {data.definitionErrors.length - 3} more</li>
+						<li>
+							{m.settings_indexers_definitionErrorsMore({
+								count: data.definitionErrors.length - 3
+							})}
+						</li>
 					{/if}
 				</ul>
 			</div>
@@ -630,18 +636,20 @@
 <ConfirmationModal
 	open={confirmDeleteOpen}
 	title={isDeleteTargetProwlarr || isDeleteTargetJackett
-		? 'Remove from Cinephage'
+		? m.settings_indexers_removeFromCinephageTitle()
 		: m.ui_modal_deleteTitle()}
 	messagePrefix={isDeleteTargetProwlarr || isDeleteTargetJackett
-		? 'Remove '
+		? m.settings_indexers_removeConfirmPrefix()
 		: m.settings_integrations_deleteConfirmPrefix()}
 	messageEmphasis={deleteTarget?.name ?? ''}
 	messageSuffix={isDeleteTargetProwlarr
-		? ' from Cinephage? It will still exist in Prowlarr and can be re-imported.'
+		? m.settings_indexers_removeConfirmSuffix({ app: 'Prowlarr' })
 		: isDeleteTargetJackett
-			? ' from Cinephage? It will still exist in Jackett and can be re-imported.'
+			? m.settings_indexers_removeConfirmSuffix({ app: 'Jackett' })
 			: m.settings_integrations_deleteConfirmSuffix()}
-	confirmLabel={isDeleteTargetProwlarr || isDeleteTargetJackett ? 'Remove' : m.action_delete()}
+	confirmLabel={isDeleteTargetProwlarr || isDeleteTargetJackett
+		? m.action_remove()
+		: m.action_delete()}
 	confirmVariant="error"
 	onConfirm={handleConfirmDelete}
 	onCancel={() => (confirmDeleteOpen = false)}

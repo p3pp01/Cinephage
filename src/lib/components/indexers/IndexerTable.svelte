@@ -18,6 +18,7 @@
 	import IndexerStatusBadge from './IndexerStatusBadge.svelte';
 	import IndexerRow from './IndexerRow.svelte';
 	import type { IndexerWithStatus, IndexerSort } from '#lib/types/indexer.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		indexers: IndexerWithStatus[];
@@ -66,7 +67,7 @@
 	const allSelected = $derived(indexers.length > 0 && indexers.every((i) => selectedIds.has(i.id)));
 	const someSelected = $derived(indexers.some((i) => selectedIds.has(i.id)) && !allSelected);
 	const reorderDisabledReason = $derived(
-		canReorder ? '' : 'Clear filters to reorder all indexers by priority'
+		canReorder ? '' : m.settings_indexers_clearFiltersToReorderAll()
 	);
 
 	function isProwlarrIndexer(indexer: IndexerWithStatus): boolean {
@@ -168,8 +169,8 @@
 {#if indexers.length === 0}
 	<div class="flex flex-col items-center justify-center py-12 text-base-content/50">
 		<Database class="mb-4 h-12 w-12" />
-		<p class="text-lg font-medium">No indexers configured</p>
-		<p class="text-sm">Add an indexer to start searching for content</p>
+		<p class="text-lg font-medium">{m.settings_indexers_noIndexersConfigured()}</p>
+		<p class="text-sm">{m.settings_indexers_addIndexerHint()}</p>
 	</div>
 {:else}
 	<div class="space-y-3 overflow-x-hidden sm:hidden">
@@ -183,9 +184,11 @@
 						indeterminate={someSelected}
 						onchange={(e) => onSelectAll(e.currentTarget.checked)}
 					/>
-					Select all
+					{m.settings_indexers_selectAll()}
 				</label>
-				<span class="text-xs text-base-content/60">{selectedIds.size} selected</span>
+				<span class="text-xs text-base-content/60"
+					>{m.common_selected({ count: selectedIds.size })}</span
+				>
 			</div>
 
 			{#if onReorder}
@@ -194,7 +197,9 @@
 						<div
 							class="text-xs font-medium {reorderMode ? 'text-primary' : 'text-base-content/70'}"
 						>
-							{reorderMode ? 'Reorder mode is active' : 'Priority reordering'}
+							{reorderMode
+								? m.settings_indexers_reorderModeActive()
+								: m.settings_indexers_priorityReordering()}
 						</div>
 						<button
 							class="btn gap-1 btn-xs {reorderMode ? 'btn-primary' : 'btn-ghost'}"
@@ -203,16 +208,16 @@
 							title={reorderDisabledReason}
 						>
 							<GripVertical class="h-3.5 w-3.5" />
-							{reorderMode ? 'Done' : 'Reorder'}
+							{reorderMode ? m.settings_indexers_done() : m.settings_indexers_reorder()}
 						</button>
 					</div>
 					<p class="mt-1 text-xs text-base-content/60">
 						{#if canReorder}
 							{reorderMode
-								? 'Drag cards or use the up/down arrows to change priority.'
-								: 'Enable reorder mode to change Indexer priority.'}
+								? m.settings_indexers_reorderHint()
+								: m.settings_indexers_enableReorderHint()}
 						{:else}
-							Clear filters to reorder priorities.
+							{m.settings_indexers_clearFiltersToReorder()}
 						{/if}
 					</p>
 				</div>
@@ -270,14 +275,20 @@
 								{#if isProwlarrIndexer(indexer)}
 									<span class="badge badge-xs badge-primary">Prowlarr</span>
 									{#if indexer.orphaned}
-										<span class="badge badge-xs badge-error">Deleted</span>
+										<span class="badge badge-xs badge-error"
+											>{m.settings_indexers_badgeDeleted()}</span
+										>
 									{:else if indexer.upstreamEnabled === false}
-										<span class="badge badge-xs badge-warning">Disabled in Prowlarr</span>
+										<span class="badge badge-xs badge-warning"
+											>{m.settings_indexers_badgeDisabledInProwlarr()}</span
+										>
 									{/if}
 								{:else if isJackettIndexer(indexer)}
 									<span class="badge badge-xs badge-secondary">Jackett</span>
 									{#if indexer.orphaned}
-										<span class="badge badge-xs badge-error">Deleted</span>
+										<span class="badge badge-xs badge-error"
+											>{m.settings_indexers_badgeDeleted()}</span
+										>
 									{/if}
 								{/if}
 							</div>
@@ -289,8 +300,8 @@
 								class="btn btn-ghost btn-xs"
 								onclick={() => moveIndexer(index, index - 1)}
 								disabled={index === 0}
-								title="Move up"
-								aria-label="Move up"
+								title={m.settings_indexers_moveUp()}
+								aria-label={m.settings_indexers_moveUp()}
 							>
 								<ChevronUp class="h-3.5 w-3.5" />
 							</button>
@@ -298,8 +309,8 @@
 								class="btn btn-ghost btn-xs"
 								onclick={() => moveIndexer(index, index + 1)}
 								disabled={index === indexers.length - 1}
-								title="Move down"
-								aria-label="Move down"
+								title={m.settings_indexers_moveDown()}
+								aria-label={m.settings_indexers_moveDown()}
 							>
 								<ChevronDown class="h-3.5 w-3.5" />
 							</button>
@@ -335,8 +346,8 @@
 						class="btn btn-ghost btn-xs"
 						onclick={() => onTest(indexer)}
 						disabled={testingIds.has(indexer.id) || reorderMode}
-						title="Test connection"
-						aria-label="Test connection"
+						title={m.settings_indexers_testConnection()}
+						aria-label={m.settings_indexers_testConnection()}
 					>
 						{#if testingIds.has(indexer.id)}
 							<Loader2 class="h-4 w-4 animate-spin" />
@@ -352,19 +363,19 @@
 							reorderMode ||
 							(indexer.upstreamEnabled === false && !indexer.orphaned)}
 						title={indexer.orphaned
-							? 'Deleted from upstream - tap to test connection and restore'
+							? m.settings_indexers_orphanedTapHint()
 							: indexer.upstreamEnabled === false
-								? 'Disabled in Prowlarr - enable it there first'
+								? m.settings_indexers_upstreamDisabledHint()
 								: indexer.enabled
-									? 'Disable'
-									: 'Enable'}
+									? m.settings_indexers_disable()
+									: m.settings_indexers_enable()}
 						aria-label={indexer.orphaned
-							? 'Deleted - tap to restore'
+							? m.settings_indexers_deletedTapToRestore()
 							: indexer.upstreamEnabled === false
-								? 'Locked - disabled in Prowlarr'
+								? m.settings_indexers_lockedDisabledInProwlarr()
 								: indexer.enabled
-									? 'Disable indexer'
-									: 'Enable indexer'}
+									? m.settings_indexers_disableIndexer()
+									: m.settings_indexers_enableIndexer()}
 					>
 						{#if togglingIds.has(indexer.id)}
 							<Loader2 class="h-4 w-4 animate-spin" />
@@ -382,8 +393,8 @@
 						class="btn btn-ghost btn-xs"
 						onclick={() => onEdit(indexer)}
 						disabled={reorderMode}
-						title="Edit indexer"
-						aria-label="Edit indexer"
+						title={m.settings_indexers_edit()}
+						aria-label={m.settings_indexers_edit()}
 					>
 						<Settings class="h-4 w-4" />
 					</button>
@@ -391,8 +402,8 @@
 						class="btn btn-ghost text-error btn-xs"
 						onclick={() => onDelete(indexer)}
 						disabled={reorderMode}
-						title="Delete indexer"
-						aria-label="Delete indexer"
+						title={m.settings_indexers_delete()}
+						aria-label={m.settings_indexers_delete()}
 					>
 						<Trash2 class="h-4 w-4" />
 					</button>
@@ -411,7 +422,9 @@
 					title={reorderDisabledReason}
 				>
 					<GripVertical class="h-4 w-4" />
-					{reorderMode ? 'Done Reordering' : 'Reorder Priorities'}
+					{reorderMode
+						? m.settings_indexers_doneReordering()
+						: m.settings_indexers_reorderPriorities()}
 				</button>
 			</div>
 		{/if}
@@ -419,7 +432,7 @@
 		{#if reorderMode}
 			<div class="flex items-center gap-2 bg-info/10 px-4 py-2 text-sm text-info">
 				<GripVertical class="h-4 w-4" />
-				Drag indexers to reorder. Lower priority numbers are searched first.
+				{m.settings_indexers_dragToReorder()}
 			</div>
 		{/if}
 
@@ -445,7 +458,7 @@
 							onclick={() => onSort('enabled')}
 							disabled={reorderMode}
 						>
-							Status
+							{m.settings_indexers_colStatus()}
 							{#if isSortedBy('enabled') && !reorderMode}
 								{#if isAscending()}
 									<ChevronUp class="h-3 w-3" />
@@ -461,7 +474,7 @@
 							onclick={() => onSort('name')}
 							disabled={reorderMode}
 						>
-							Name
+							{m.settings_indexers_colName()}
 							{#if isSortedBy('name') && !reorderMode}
 								{#if isAscending()}
 									<ChevronUp class="h-3 w-3" />
@@ -471,14 +484,14 @@
 							{/if}
 						</button>
 					</th>
-					<th>Definition</th>
+					<th>{m.settings_indexers_colDefinition()}</th>
 					<th>
 						<button
 							class="flex items-center gap-1 hover:text-primary"
 							onclick={() => onSort('protocol')}
 							disabled={reorderMode}
 						>
-							Protocol
+							{m.settings_indexers_colProtocol()}
 							{#if isSortedBy('protocol') && !reorderMode}
 								{#if isAscending()}
 									<ChevronUp class="h-3 w-3" />
@@ -488,14 +501,14 @@
 							{/if}
 						</button>
 					</th>
-					<th class="text-center">Search</th>
+					<th class="text-center">{m.settings_indexers_colSearch()}</th>
 					<th class="text-center">
 						<button
 							class="mx-auto flex items-center gap-1 hover:text-primary"
 							onclick={() => onSort('priority')}
 							disabled={reorderMode}
 						>
-							Priority
+							{m.settings_indexers_colPriority()}
 							{#if isSortedBy('priority') && !reorderMode}
 								{#if isAscending()}
 									<ChevronUp class="h-3 w-3" />
@@ -505,8 +518,8 @@
 							{/if}
 						</button>
 					</th>
-					<th>URL</th>
-					<th class="pl-4! text-start">Actions</th>
+					<th>{m.settings_indexers_colUrl()}</th>
+					<th class="pl-4! text-start">{m.settings_indexers_colActions()}</th>
 				</tr>
 			</thead>
 			<tbody>
