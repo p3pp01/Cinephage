@@ -91,7 +91,7 @@
 			await scanLibrary({ rootFolderId });
 			toasts.success(m.status_scan_started());
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Failed to start scan');
+			toasts.error(error instanceof Error ? error.message : m.settings_general_failedToStartScan());
 		}
 	}
 </script>

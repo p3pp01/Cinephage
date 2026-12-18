@@ -3,6 +3,7 @@
 	import type { UnifiedTask } from '#lib/server/tasks/UnifiedTaskRegistry.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import { setTaskInterval } from '#lib/api/tasks.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		task: UnifiedTask;
@@ -16,7 +17,7 @@
 	let editInput = $state<HTMLInputElement | null>(null);
 
 	function formatInterval(hours: number | null): string {
-		if (hours === null) return 'Manual';
+		if (hours === null) return m.settings_tasks_intervalManual();
 		if (hours < 1) return `${Math.round(hours * 60)}m`;
 		if (hours < 24) return `${hours}h`;
 		return `${Math.round(hours / 24)}d`;
@@ -30,7 +31,9 @@
 			// SSE will push the updated interval and nextRunTime
 			isEditing = false;
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Failed to save interval');
+			toasts.error(
+				error instanceof Error ? error.message : m.settings_tasks_failedToSaveInterval()
+			);
 		} finally {
 			isSaving = false;
 		}
@@ -78,7 +81,7 @@
 				class="btn btn-square btn-ghost text-success btn-xs"
 				onclick={saveInterval}
 				disabled={isSaving}
-				title="Save"
+				title={m.settings_tasks_intervalSave()}
 			>
 				{#if isSaving}
 					<span class="loading loading-xs loading-spinner"></span>
@@ -102,7 +105,7 @@
 				class="btn btn-square btn-ghost text-error btn-xs"
 				onclick={cancelEditing}
 				disabled={isSaving}
-				title="Cancel"
+				title={m.settings_tasks_intervalCancel()}
 			>
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
@@ -126,7 +129,9 @@
 		class="btn btn-ghost px-2 btn-xs {task.intervalEditable ? 'hover:bg-base-300' : ''}"
 		onclick={startEditing}
 		disabled={!task.intervalEditable}
-		title={task.intervalEditable ? 'Click to edit' : 'System task - not editable'}
+		title={task.intervalEditable
+			? m.settings_tasks_clickToEdit()
+			: m.settings_tasks_systemTaskNotEditable()}
 	>
 		<span class="font-medium">{formatInterval(task.intervalHours)}</span>
 		{#if task.intervalEditable}
