@@ -10,9 +10,13 @@ import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
 import { searchJobs } from '#lib/server/db/schema.js';
 
-export type SearchJobSource = 'request' | 'library_add' | 'bulk_add' | 'redownload' | 'smart_list';
+import type {
+	RequestSearchStatus,
+	SearchJobSource,
+	SearchJobStatus
+} from '#lib/types/search-jobs.js';
 
-export type SearchJobStatus = 'queued' | 'running' | 'completed' | 'cancelled' | 'needs_attention';
+export type { SearchJobSource, SearchJobStatus };
 
 export type SearchJobOutcome = 'grabbed' | 'no_results' | 'error' | 'outage' | 'cancelled';
 
@@ -63,6 +67,11 @@ export interface EnqueueSearchJobInput {
 	seriesId?: string;
 	source: SearchJobSource;
 	requestId?: string | null;
+	/**
+	 * Series only: search just these episodes. Omitted means every missing
+	 * aired episode.
+	 */
+	episodeIds?: string[] | null;
 }
 
 export interface EnqueueSearchJobResult {
@@ -79,6 +88,18 @@ export type SearchJobRetryResult =
 	| { status: 'already_queued'; job: SearchJob }
 	| { status: 'not_retryable' }
 	| { status: 'not_found' };
+
+/**
+ * The episodes a merged series job searches: all missing ones when either
+ * side asked for all, otherwise both lists.
+ */
+function mergeEpisodeIds(
+	waiting: string[] | null,
+	incoming: string[] | null | undefined
+): string[] | null {
+	if (!waiting || !incoming || incoming.length === 0) return null;
+	return [...new Set([...waiting, ...incoming])];
+}
 
 function dedupeKeyOf(input: { movieId?: string | null; seriesId?: string | null }): string {
 	if (input.movieId) return `movie:${input.movieId}`;
@@ -112,6 +133,9 @@ export class SearchJobService {
 						priority: Math.max(waiting.priority, priority),
 						source: priority > waiting.priority ? input.source : waiting.source,
 						requestId: waiting.requestId ?? input.requestId ?? null,
+						episodeIds: waiting.seriesId
+							? mergeEpisodeIds(waiting.episodeIds, input.episodeIds)
+							: null,
 						nextAttemptAt: null,
 						updatedAt: timestamp
 					})
@@ -127,6 +151,10 @@ export class SearchJobService {
 					seriesId: input.seriesId ?? null,
 					source: input.source,
 					requestId: input.requestId ?? null,
+					episodeIds:
+						input.seriesId && input.episodeIds && input.episodeIds.length > 0
+							? [...new Set(input.episodeIds)]
+							: null,
 					priority,
 					status: 'queued',
 					maxAttempts: SEARCH_JOB_MAX_ATTEMPTS,
@@ -384,6 +412,7 @@ export class SearchJobService {
 	/**
 	 * Cancel a job: a waiting one ends now, a running one is flagged and its
 	 * search is told to stop (by the caller, which owns the running search).
+	 * A job that gave up is dismissed, so it leaves the "needs attention" list.
 	 */
 	requestCancel(id: string): SearchJobCancelResult {
 		const timestamp = this.now().toISOString();
@@ -398,6 +427,13 @@ export class SearchJobService {
 						completedAt: timestamp,
 						updatedAt: timestamp
 					})
+					.where(eq(searchJobs.id, id))
+					.run();
+				return 'cancelled';
+			}
+			if (job.status === 'needs_attention') {
+				tx.update(searchJobs)
+					.set({ status: 'cancelled', updatedAt: timestamp })
 					.where(eq(searchJobs.id, id))
 					.run();
 				return 'cancelled';
@@ -452,6 +488,20 @@ export class SearchJobService {
 		return db.select().from(searchJobs).where(eq(searchJobs.id, id)).get() ?? null;
 	}
 
+	/** The most recent job of each request, for showing its search status. */
+	latestByRequest(requestIds: readonly string[]): Map<string, SearchJob> {
+		const latest = new Map<string, SearchJob>();
+		if (requestIds.length === 0) return latest;
+		const rows = db
+			.select()
+			.from(searchJobs)
+			.where(inArray(searchJobs.requestId, [...new Set(requestIds)]))
+			.orderBy(asc(searchJobs.createdAt))
+			.all();
+		for (const row of rows) latest.set(row.requestId as string, row);
+		return latest;
+	}
+
 	list(options: { statuses?: SearchJobStatus[]; limit?: number } = {}): SearchJob[] {
 		const limit = Math.min(Math.max(options.limit ?? 100, 1), 500);
 		const query = db.select().from(searchJobs);
@@ -463,6 +513,38 @@ export class SearchJobService {
 			.orderBy(desc(searchJobs.priority), asc(searchJobs.createdAt))
 			.limit(limit)
 			.all();
+	}
+}
+
+/**
+ * What a request card shows about its search: nothing once the search is
+ * over (the request's own status takes it from there).
+ */
+export function requestSearchStatusOf(
+	job: SearchJob | undefined,
+	now: Date = new Date()
+): RequestSearchStatus | null {
+	if (!job) return null;
+	const base = {
+		attempt: job.attempt,
+		maxAttempts: job.maxAttempts,
+		nextAttemptAt: job.nextAttemptAt
+	};
+	switch (job.status) {
+		case 'running':
+			return { state: 'running', ...base };
+		case 'needs_attention':
+			return { state: 'needs_attention', ...base };
+		case 'queued':
+			return {
+				state:
+					job.nextAttemptAt && new Date(job.nextAttemptAt).getTime() > now.getTime()
+						? 'retrying'
+						: 'queued',
+				...base
+			};
+		default:
+			return null;
 	}
 }
 

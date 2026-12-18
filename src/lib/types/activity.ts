@@ -59,7 +59,8 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
 	smartListRefresh: 'Smart List Refresh',
 	media_move: 'File Move',
 	manual: 'Manual (Autograb)',
-	on_add: 'Search on Add'
+	on_add: 'Search on Add',
+	redownload: 'Search after Failed Download'
 };
 
 /**

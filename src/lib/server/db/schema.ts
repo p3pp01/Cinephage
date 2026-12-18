@@ -1339,6 +1339,11 @@ export const searchJobs = sqliteTable(
 			found: number;
 			grabbed: number;
 		}>(),
+		/**
+		 * Series jobs only: search just these episodes (a re-search after a
+		 * failed download). Null searches every missing aired episode.
+		 */
+		episodeIds: text('episode_ids', { mode: 'json' }).$type<string[]>(),
 		dedupeKey: text('dedupe_key').notNull(),
 		createdAt: text('created_at')
 			.notNull()
@@ -2115,7 +2120,7 @@ export const monitoringHistory = sqliteTable(
 			onDelete: 'cascade'
 		}),
 		// Task type that triggered this action
-		taskType: text('task_type').notNull(), // 'missing', 'upgrade', 'new_episode', 'cutoff_unmet', 'manual', 'on_add'
+		taskType: text('task_type').notNull(), // 'missing', 'upgrade', 'new_episode', 'cutoff_unmet', 'manual', 'on_add', 'redownload'
 
 		// Linked media (at least one should be set)
 		movieId: text('movie_id').references(() => movies.id, { onDelete: 'cascade' }),

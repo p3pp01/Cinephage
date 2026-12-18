@@ -10,12 +10,15 @@ const mocks = vi.hoisted(() => ({
 	searchForMovie: vi.fn(),
 	searchForMissingEpisodes: vi.fn(),
 	searchForSeries: vi.fn(),
+	searchBulkEpisodes: vi.fn(),
+	wantedEpisodes: vi.fn(),
 	recordAttempt: vi.fn(),
 	recordMulti: vi.fn()
 }));
 
 vi.mock('#lib/server/db/index.js', () => ({
 	db: {
+		select: () => ({ from: () => ({ where: mocks.wantedEpisodes }) }),
 		query: {
 			movies: { findFirst: mocks.movieFindFirst },
 			series: { findFirst: mocks.seriesFindFirst }
@@ -26,7 +29,8 @@ vi.mock('#lib/server/library/searchOnAdd.js', () => ({
 	searchOnAdd: {
 		searchForMovie: mocks.searchForMovie,
 		searchForMissingEpisodes: mocks.searchForMissingEpisodes,
-		searchForSeries: mocks.searchForSeries
+		searchForSeries: mocks.searchForSeries,
+		searchBulkEpisodes: mocks.searchBulkEpisodes
 	}
 }));
 vi.mock('#lib/server/library/searchOnAdd/manual-search-history.js', () => ({
@@ -145,6 +149,51 @@ describe('runSearchJob: series', () => {
 		expect(mocks.recordMulti).not.toHaveBeenCalled();
 		expect(mocks.recordAttempt).toHaveBeenCalledWith({ seriesId: 'series-1' }, broad, 'on_add');
 		expect(result).toMatchObject({ outcome: 'no_results' });
+	});
+});
+
+describe('runSearchJob: a re-search after a failed download', () => {
+	const job = {
+		id: 'job-3',
+		movieId: null,
+		seriesId: 'series-1',
+		source: 'redownload',
+		episodeIds: ['ep-1', 'ep-2']
+	} as SearchJob;
+
+	it('searches just the episodes still missing and records them as a redownload', async () => {
+		mocks.wantedEpisodes.mockResolvedValue([{ id: 'ep-2' }]);
+		const results = [{ itemId: 'ep-2', itemLabel: 'S01E02', found: true, grabbed: true }];
+		mocks.searchBulkEpisodes.mockResolvedValue({
+			results,
+			summary: { searched: 1, found: 1, grabbed: 1 }
+		});
+
+		const result = await runSearchJob(job, live());
+
+		expect(mocks.searchBulkEpisodes).toHaveBeenCalledWith(['ep-2']);
+		expect(mocks.searchForMissingEpisodes).not.toHaveBeenCalled();
+		expect(mocks.recordMulti).toHaveBeenCalledWith('series-1', results, 'redownload');
+		expect(result).toMatchObject({ outcome: 'grabbed', counts: { grabbed: 1 } });
+	});
+
+	it('closes without searching when every episode got a file meanwhile', async () => {
+		mocks.wantedEpisodes.mockResolvedValue([]);
+
+		await expect(runSearchJob(job, live())).resolves.toMatchObject({ outcome: 'no_results' });
+		expect(mocks.searchBulkEpisodes).not.toHaveBeenCalled();
+	});
+
+	it('records a movie re-search as a redownload', async () => {
+		mocks.searchForMovie.mockResolvedValue({ success: false, error: 'No releases found' });
+
+		await runSearchJob({ ...movieJob, source: 'redownload' } as SearchJob, live());
+
+		expect(mocks.recordAttempt).toHaveBeenCalledWith(
+			{ movieId: 'movie-1' },
+			{ success: false, error: 'No releases found' },
+			'redownload'
+		);
 	});
 });
 

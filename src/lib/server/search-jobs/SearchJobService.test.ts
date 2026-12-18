@@ -133,6 +133,50 @@ describe('enqueue', () => {
 	});
 });
 
+describe('latestByRequest', () => {
+	it('gives the newest job of each request', () => {
+		service.enqueue({ movieId: 'm2', source: 'library_add' });
+		testDb.sqlite.pragma('foreign_keys = OFF');
+		const first = service.enqueue({ movieId: 'm1', source: 'request', requestId: 'r1' });
+		service.requestCancel(first.jobId);
+		advance(1000);
+		const second = service.enqueue({ movieId: 'm1', source: 'request', requestId: 'r1' });
+		testDb.sqlite.pragma('foreign_keys = ON');
+
+		const latest = service.latestByRequest(['r1', 'r2']);
+
+		expect([...latest.keys()]).toEqual(['r1']);
+		expect(latest.get('r1')?.id).toBe(second.jobId);
+	});
+});
+
+describe('episode lists', () => {
+	it('joins two re-searches of the same series into one list', () => {
+		const first = service.enqueue({
+			seriesId: 's1',
+			source: 'redownload',
+			episodeIds: ['e1', 'e2']
+		});
+		service.enqueue({ seriesId: 's1', source: 'redownload', episodeIds: ['e2', 'e3'] });
+
+		expect(service.getJob(first.jobId)?.episodeIds).toEqual(['e1', 'e2', 'e3']);
+	});
+
+	it('widens to every missing episode when a full search joins', () => {
+		const first = service.enqueue({ seriesId: 's1', source: 'redownload', episodeIds: ['e1'] });
+		service.enqueue({ seriesId: 's1', source: 'library_add' });
+		service.enqueue({ seriesId: 's1', source: 'redownload', episodeIds: ['e2'] });
+
+		expect(service.getJob(first.jobId)?.episodeIds).toBeNull();
+	});
+
+	it('ignores an episode list on a movie', () => {
+		const { jobId } = service.enqueue({ movieId: 'm1', source: 'redownload', episodeIds: ['e1'] });
+
+		expect(service.getJob(jobId)?.episodeIds).toBeNull();
+	});
+});
+
 describe('the title going away', () => {
 	it('deletes its search jobs with it', () => {
 		service.enqueue({ movieId: 'm1', source: 'library_add' });
@@ -290,6 +334,18 @@ describe('requestCancel', () => {
 		});
 		expect(service.requestCancel(waiting.jobId)).toBe('not_cancellable');
 		expect(service.requestCancel('missing')).toBe('not_found');
+	});
+
+	it('dismisses a search that gave up', () => {
+		const { jobId } = service.enqueue({ movieId: 'm1', source: 'library_add' });
+		for (let i = 0; i < 5; i++) {
+			service.claimNext();
+			service.recoverInterrupted();
+		}
+
+		expect(service.requestCancel(jobId)).toBe('cancelled');
+		expect(service.getJob(jobId)?.status).toBe('cancelled');
+		expect(service.list({ statuses: ['needs_attention'] })).toEqual([]);
 	});
 
 	it('never starts a cancelled job', () => {

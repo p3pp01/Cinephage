@@ -3684,9 +3684,11 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 	 * auto-search paused, and not while automatic search is paused globally.
 	 * Manual (the queue's "Mark failed, blocklist and search"): always searches.
 	 *
-	 * Runs in the background: an indexer search can take a minute and must not
-	 * hold up the poll loop. The blocklist entry written before this keeps the
-	 * dead release from being grabbed again.
+	 * The search goes to the persistent search queue (source `redownload`):
+	 * it survives restarts, waits for a free search slot instead of piling up
+	 * beside the poll loop, and is retried if no indexer can be reached. The
+	 * blocklist entry written before this keeps the dead release from being
+	 * grabbed again.
 	 */
 	researchAfterFailure(
 		item: Pick<typeof downloadQueue.$inferSelect, 'title' | 'movieId' | 'seriesId' | 'episodeIds'>,
@@ -3694,7 +3696,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 	): Promise<void> {
 		const run = async () => {
 			try {
-				const { searchOnAdd } = await import('#lib/server/library/searchOnAdd/index.js');
+				const { searchJobService } = await import('#lib/server/search-jobs/SearchJobService.js');
 				const now = Date.now();
 				const windowStart = new Date(
 					now - DEAD_TORRENT_RESEARCH_WINDOW_HOURS * 60 * 60 * 1000
@@ -3744,18 +3746,10 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 					if (!movie || movie.hasFile) return;
 					if (!options.manual && (!movie.monitored || movie.autoSearchPaused)) return;
 					await remember([key]);
-					const result = await searchOnAdd.searchForMovie({
-						movieId: movie.id,
-						tmdbId: movie.tmdbId,
-						imdbId: movie.imdbId,
-						title: movie.title,
-						year: movie.year ?? undefined,
-						scoringProfileId: movie.scoringProfileId ?? undefined,
-						bypassMonitoring: options.manual
-					});
+					const { jobId } = searchJobService.enqueue({ movieId: movie.id, source: 'redownload' });
 					logger.info(
-						{ title: item.title, movieId: movie.id, grabbed: result.releaseName ?? null },
-						'Searched again after a dead download'
+						{ title: item.title, movieId: movie.id, jobId },
+						'Queued a new search after a dead download'
 					);
 					return;
 				}
@@ -3772,11 +3766,21 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 					}
 					if (wanted.length === 0) return;
 					await remember(wanted.map((e) => `episode:${e.id}`));
-					const result = await searchOnAdd.searchBulkEpisodes(wanted.map((e) => e.id));
-					logger.info(
-						{ title: item.title, episodes: wanted.length, grabbed: result.summary.grabbed },
-						'Searched again after a dead download'
-					);
+					const bySeries = new Map<string, string[]>();
+					for (const episode of wanted) {
+						bySeries.set(episode.seriesId, [...(bySeries.get(episode.seriesId) ?? []), episode.id]);
+					}
+					for (const [seriesId, episodeIds] of bySeries) {
+						const { jobId } = searchJobService.enqueue({
+							seriesId,
+							episodeIds,
+							source: 'redownload'
+						});
+						logger.info(
+							{ title: item.title, seriesId, episodes: episodeIds.length, jobId },
+							'Queued a new search after a dead download'
+						);
+					}
 				}
 			} catch (error) {
 				logger.warn(
@@ -3784,7 +3788,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 						title: item.title,
 						error: error instanceof Error ? error.message : String(error)
 					},
-					'Search after a dead download failed; the scheduled missing search will retry'
+					'Could not queue a search after a dead download; the scheduled missing search will retry'
 				);
 			}
 		};

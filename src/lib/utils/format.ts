@@ -182,3 +182,18 @@ export function getStatusColor(status: string | null): string {
 	if (s.includes('canceled')) return 'badge-warning';
 	return 'badge-ghost';
 }
+
+/**
+ * Format a moment in the near future for "next try" labels: the time alone
+ * when it falls today ("14:30"), the weekday and time otherwise ("Fri 09:15").
+ */
+export function formatUpcomingTime(dateStr: string | null | undefined, now = new Date()): string {
+	if (!dateStr) return '';
+	const date = new Date(dateStr);
+	const sameDay = date.toDateString() === now.toDateString();
+	return new Intl.DateTimeFormat(getLocale(), {
+		...(sameDay ? {} : { weekday: 'short' }),
+		hour: '2-digit',
+		minute: '2-digit'
+	}).format(date);
+}

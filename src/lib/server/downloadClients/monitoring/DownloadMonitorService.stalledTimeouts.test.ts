@@ -51,10 +51,9 @@ vi.mock('../DownloadClientManager', () => ({
 	})
 }));
 
-const searchForMovie = vi.fn().mockResolvedValue({ success: true });
-const searchBulkEpisodes = vi.fn().mockResolvedValue({ results: [], summary: { grabbed: 0 } });
-vi.mock('#lib/server/library/searchOnAdd/index.js', () => ({
-	searchOnAdd: { searchForMovie, searchBulkEpisodes }
+const enqueue = vi.fn().mockReturnValue({ jobId: 'job-1', merged: false });
+vi.mock('#lib/server/search-jobs/SearchJobService.js', () => ({
+	searchJobService: { enqueue }
 }));
 
 const { getDownloadMonitor } = await import('./DownloadMonitorService');

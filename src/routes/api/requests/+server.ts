@@ -24,6 +24,10 @@ import {
 	requesterFromLocals
 } from '#lib/server/requests/http.js';
 import type { RequestStatus } from '#lib/server/requests/types.js';
+import {
+	requestSearchStatusOf,
+	searchJobService
+} from '#lib/server/search-jobs/SearchJobService.js';
 
 const FILTER_TO_STATUSES: Record<string, RequestStatus[]> = {
 	all: [],
@@ -92,9 +96,16 @@ export const GET: RequestHandler = async (event) => {
 		}
 	}
 
+	// While a request waits for its download, say where its search stands.
+	const waiting = results.filter((r) => r.status === 'approved').map((r) => r.id);
+	const jobsByRequest = searchJobService.latestByRequest(waiting);
+
 	return Response.json({
 		success: true,
-		requests: results.map((r) => toRequestDto(r, usersById, profilesById))
+		requests: results.map((r) => ({
+			...toRequestDto(r, usersById, profilesById),
+			searchStatus: r.status === 'approved' ? requestSearchStatusOf(jobsByRequest.get(r.id)) : null
+		}))
 	});
 };
 

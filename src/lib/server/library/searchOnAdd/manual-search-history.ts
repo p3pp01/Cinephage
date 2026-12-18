@@ -23,7 +23,7 @@ function deriveStatus(result: GrabResult): 'grabbed' | 'no_results' | 'error' {
 	return 'error';
 }
 
-export type SearchHistoryTaskType = 'manual' | 'on_add';
+export type SearchHistoryTaskType = 'manual' | 'on_add' | 'redownload';
 
 export interface ManualSearchTarget {
 	movieId?: string;

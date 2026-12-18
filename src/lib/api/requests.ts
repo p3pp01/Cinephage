@@ -1,3 +1,4 @@
+import type { RequestSearchStatus } from '#lib/types/search-jobs.js';
 import { apiGet, apiPost, apiPut, apiDelete } from './client.js';
 
 // ---------------------------------------------------------------------------
@@ -51,6 +52,8 @@ export interface MediaRequest {
 	fulfilledAt: string | null;
 	createdAt: string;
 	updatedAt: string;
+	/** Where the automatic search stands while the request waits (list endpoint only). */
+	searchStatus?: RequestSearchStatus | null;
 }
 
 export interface QuotaStatus {

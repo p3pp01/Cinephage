@@ -45,10 +45,10 @@ vi.mock('../DownloadClientManager', () => ({
 	})
 }));
 
-const searchForMovie = vi.fn().mockResolvedValue({ success: true, releaseName: 'Other.Release' });
-const searchBulkEpisodes = vi.fn().mockResolvedValue({ results: [], summary: { grabbed: 1 } });
-vi.mock('#lib/server/library/searchOnAdd/index.js', () => ({
-	searchOnAdd: { searchForMovie, searchBulkEpisodes }
+// The new search goes to the persistent search queue.
+const enqueue = vi.fn().mockReturnValue({ jobId: 'job-1', merged: false });
+vi.mock('#lib/server/search-jobs/SearchJobService.js', () => ({
+	searchJobService: { enqueue }
 }));
 
 const { getDownloadMonitor } = await import('./DownloadMonitorService');
@@ -167,9 +167,7 @@ describe('dead torrents', () => {
 		expect(r.status).toBe('failed');
 		expect(r.errorMessage).toMatch(/^Dead torrent - no seeds, 6\.5% available, no progress for 7h/);
 		expect(addToBlocklist).toHaveBeenCalledTimes(1);
-		expect(searchForMovie).toHaveBeenCalledWith(
-			expect.objectContaining({ movieId, bypassMonitoring: false })
-		);
+		expect(enqueue).toHaveBeenCalledWith({ movieId, source: 'redownload' });
 	});
 
 	it('leaves a torrent alone until it is dead', async () => {
@@ -181,7 +179,7 @@ describe('dead torrents', () => {
 		await monitor().handleDeadTorrents();
 
 		expect(removeDownload).not.toHaveBeenCalled();
-		expect(searchForMovie).not.toHaveBeenCalled();
+		expect(enqueue).not.toHaveBeenCalled();
 	});
 
 	it('only warns for a private-tracker torrent by default', async () => {
@@ -226,7 +224,7 @@ describe('dead torrents', () => {
 		await monitor().lastResearch;
 
 		expect(removeDownload).toHaveBeenCalledTimes(2);
-		expect(searchForMovie).toHaveBeenCalledTimes(1);
+		expect(enqueue).toHaveBeenCalledTimes(1);
 	});
 
 	it('searches only the monitored episodes of a dead season pack that still lack a file', async () => {
@@ -257,7 +255,9 @@ describe('dead torrents', () => {
 		await monitor().handleDeadTorrents();
 		await monitor().lastResearch;
 
-		expect(searchBulkEpisodes).toHaveBeenCalledWith([missing]);
+		expect(enqueue).toHaveBeenCalledWith(
+			expect.objectContaining({ episodeIds: [missing], source: 'redownload' })
+		);
 	});
 
 	it('does not search while automatic search is paused globally', async () => {
@@ -268,7 +268,7 @@ describe('dead torrents', () => {
 		await monitor().lastResearch;
 
 		expect(removeDownload).toHaveBeenCalledTimes(1);
-		expect(searchForMovie).not.toHaveBeenCalled();
+		expect(enqueue).not.toHaveBeenCalled();
 	});
 
 	it('keeps the swarm clock on the queue row across polls and acts on the third bad check', async () => {
@@ -329,9 +329,7 @@ describe('failBlocklistAndSearch (queue button)', () => {
 		expect(removeDownload).toHaveBeenCalledTimes(1);
 		expect(addToBlocklist).toHaveBeenCalledTimes(1);
 		expect((await row(id)).errorMessage).toBe('Marked failed by user');
-		expect(searchForMovie).toHaveBeenCalledWith(
-			expect.objectContaining({ movieId, bypassMonitoring: true })
-		);
+		expect(enqueue).toHaveBeenCalledWith({ movieId, source: 'redownload' });
 	});
 
 	it('returns false for an unknown queue item', async () => {
