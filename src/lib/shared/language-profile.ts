@@ -6,7 +6,7 @@
  * which prevents contradictory boolean combinations.
  */
 
-import type { LanguageTag } from './languages.js';
+import { normalizeLanguageCode, type LanguageTag } from './languages.js';
 
 export type SubtitleVariant = 'regular' | 'forced' | 'both';
 
@@ -20,10 +20,38 @@ export type SubtitleAccessibility = 'any' | 'prefer-hi' | 'require-hi' | 'exclud
  */
 export type AudioAcquisitionMode = 'prefer' | 'require';
 
+/**
+ * Placeholder entry for an audio language list: "the title's original
+ * language", at its position in the order. Each item resolves it to its own
+ * original language (`expandOriginalAudioLanguage`); dropped when the
+ * original is unknown.
+ */
+export const ORIGINAL_AUDIO_LANGUAGE = 'original';
+
+/**
+ * Replace the `original` placeholder with the item's original language.
+ * Order is preserved; when the original is unknown the placeholder is
+ * dropped. Deduplication is left to the caller (the earliest position of a
+ * repeated language wins there).
+ */
+export function expandOriginalAudioLanguage(
+	languages: readonly string[],
+	originalLanguage: string | null | undefined
+): string[] {
+	const original = originalLanguage?.trim() ?? '';
+	return languages.flatMap((tag) =>
+		tag === ORIGINAL_AUDIO_LANGUAGE ? (original ? [original] : []) : [tag]
+	);
+}
+
 export interface AudioPreference {
 	/** Prefer the media's original audio track when choosing releases/sources */
 	preferOriginal: boolean;
-	/** Ordered fallback audio languages; empty means no preference */
+	/**
+	 * Ordered fallback audio languages; empty means no preference. May hold
+	 * `ORIGINAL_AUDIO_LANGUAGE` once, which ranks the title's original language
+	 * at that position (and then `preferOriginal` is ignored).
+	 */
 	languages: LanguageTag[];
 	/** Enforcement mode for acquisition (default 'prefer') */
 	mode: AudioAcquisitionMode;
@@ -40,6 +68,31 @@ export interface SubtitleRequirement {
 	tag: LanguageTag;
 	variant: SubtitleVariant;
 	accessibility: SubtitleAccessibility;
+	/**
+	 * Audio languages that make this requirement unnecessary: when the file's
+	 * probed audio (ffprobe, never the file name) has one of them, the
+	 * requirement counts as satisfied. Absent or empty means always required.
+	 * Not part of the requirement's identity (`requirementKey`).
+	 */
+	satisfiedByAudio?: LanguageTag[];
+}
+
+/**
+ * Whether the file's probed audio makes a requirement unnecessary. Unknown
+ * audio (no probe, or only `und` tracks) never covers anything.
+ */
+export function isRequirementCoveredByAudio(
+	requirement: Pick<SubtitleRequirement, 'satisfiedByAudio'>,
+	probedAudioLanguages: readonly string[]
+): boolean {
+	const wanted = requirement.satisfiedByAudio;
+	if (!wanted || wanted.length === 0 || probedAudioLanguages.length === 0) return false;
+	const probedBases = new Set(
+		probedAudioLanguages
+			.map((tag) => normalizeLanguageCode(tag).split('-')[0])
+			.filter((base) => base !== '' && base !== 'und')
+	);
+	return wanted.some((tag) => probedBases.has(normalizeLanguageCode(tag).split('-')[0]));
 }
 
 export interface LanguageProfileV2 {

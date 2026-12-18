@@ -6344,5 +6344,13 @@
 	"requests_searchQueued": "Suche eingereiht",
 	"requests_searchRunning": "Sucht gerade",
 	"requests_searchRetryAt": "Suche wird {time} erneut versucht",
-	"requests_searchNeedsAttention": "Automatische Suche nach {count} Versuchen gestoppt"
+	"requests_searchNeedsAttention": "Automatische Suche nach {count} Versuchen gestoppt",
+	"settings_languages_profiles_originalLanguageOption": "Originalsprache",
+	"settings_languages_profiles_originalLanguageHint": "„Originalsprache“ steht für die eigene Originalsprache jedes Titels (Japanisch bei einem Anime, Koreanisch bei einem koreanischen Film) an dieser Stelle der Reihenfolge.",
+	"settings_languages_profiles_preferOriginalIgnored": "Nicht verwendet: Die Liste legt die Originalsprache bereits fest.",
+	"settings_languages_profiles_satisfiedByAudioLabel": "Nicht nötig, wenn der Ton ist:",
+	"settings_languages_profiles_satisfiedByAudioAdd": "Tonsprache hinzufügen",
+	"settings_languages_profiles_satisfiedByAudioRemove": "{language} entfernen",
+	"settings_languages_profiles_satisfiedByAudioSummary": "nicht nötig bei Ton in {languages}",
+	"settings_languages_profiles_satisfiedByAudioHelp": "Eine Anforderung mit Tonsprachen gilt als erfüllt, wenn der gemessene Ton der Datei (ffprobe) eine davon enthält. Noch nicht gemessene Dateien brauchen die Untertitel weiterhin."
 }

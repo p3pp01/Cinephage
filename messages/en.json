@@ -6359,5 +6359,13 @@
 	"requests_searchQueued": "Search queued",
 	"requests_searchRunning": "Searching now",
 	"requests_searchRetryAt": "Search will try again {time}",
-	"requests_searchNeedsAttention": "Automatic search stopped after {count} attempts"
+	"requests_searchNeedsAttention": "Automatic search stopped after {count} attempts",
+	"settings_languages_profiles_originalLanguageOption": "Original language",
+	"settings_languages_profiles_originalLanguageHint": "“Original language” stands for each title's own original language (Japanese for an anime, Korean for a Korean film) at that position in the order.",
+	"settings_languages_profiles_preferOriginalIgnored": "Not used: the list already places the original language.",
+	"settings_languages_profiles_satisfiedByAudioLabel": "Not needed when the audio is:",
+	"settings_languages_profiles_satisfiedByAudioAdd": "Add audio language",
+	"settings_languages_profiles_satisfiedByAudioRemove": "Remove {language}",
+	"settings_languages_profiles_satisfiedByAudioSummary": "not needed with {languages} audio",
+	"settings_languages_profiles_satisfiedByAudioHelp": "A requirement with audio languages set counts as met when the file's measured audio (ffprobe) has one of them. Files not measured yet still need the subtitles."
 }

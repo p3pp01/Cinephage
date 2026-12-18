@@ -3,7 +3,8 @@
 	import { Plus, X, ArrowUp, ArrowDown, Flag, Info } from '@lucide/svelte';
 	import { getResponseErrorMessage } from '#lib/utils/http.js';
 	import { ALL_LANGUAGE_OPTIONS } from '#lib/shared/languages.js';
-	import { requirementKey } from '#lib/shared/language-profile.js';
+	import { ORIGINAL_AUDIO_LANGUAGE, requirementKey } from '#lib/shared/language-profile.js';
+	import SatisfiedByAudioEditor from '#lib/components/subtitles/SatisfiedByAudioEditor.svelte';
 	import type {
 		LanguageProfileV2,
 		SubtitleAccessibility,
@@ -65,6 +66,8 @@
 	let formUpgradesAllowed = $state(true);
 
 	const nameTooLong = $derived(formName.trim().length > MAX_NAME_LENGTH);
+	/** The list places the original language itself, so preferOriginal no longer applies. */
+	const listsOriginal = $derived(formAudioLanguages.includes(ORIGINAL_AUDIO_LANGUAGE));
 	const nameMissing = $derived(formName.trim().length === 0);
 
 	/** Indexes of subtitle requirements repeating an earlier tag|variant|accessibility tuple. */
@@ -128,6 +131,14 @@
 		} else if (formCutoffRank > index) {
 			formCutoffRank -= 1;
 		}
+	}
+
+	function updateSatisfiedByAudio(index: number, value: string[]) {
+		formSubtitles = formSubtitles.map((requirement, i) => {
+			if (i !== index) return requirement;
+			const { satisfiedByAudio: _previous, ...rest } = requirement;
+			return value.length > 0 ? { ...rest, satisfiedByAudio: value } : rest;
+		});
 	}
 
 	function updateSubtitle(index: number, field: keyof SubtitleRequirement, value: string) {
@@ -369,6 +380,10 @@
 								<X class="h-3.5 w-3.5" />
 							</button>
 						</div>
+						<SatisfiedByAudioEditor
+							value={requirement.satisfiedByAudio}
+							onChange={(next) => updateSatisfiedByAudio(i, next)}
+						/>
 					</li>
 				{/each}
 			</ul>
@@ -376,6 +391,9 @@
 			<p class="flex items-start gap-1.5 text-xs text-base-content/60">
 				<Flag class="mt-0.5 h-3 w-3 shrink-0" />
 				{m.settings_languages_cutoffHelp()}
+			</p>
+			<p class="text-xs text-base-content/60">
+				{m.settings_languages_profiles_satisfiedByAudioHelp()}
 			</p>
 			{#if duplicateRequirementIndexes.size > 0}
 				<p class="text-xs text-error">{m.settings_languages_duplicateRequirements()}</p>
@@ -406,15 +424,23 @@
 
 			<div class="flex flex-col">
 				<label
-					class="flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-base-200/50"
+					class="flex items-center gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-base-200/50 {listsOriginal
+						? 'opacity-60'
+						: 'cursor-pointer'}"
 				>
 					<input
 						type="checkbox"
 						class="checkbox checkbox-sm checkbox-primary"
 						bind:checked={formAudioPreferOriginal}
+						disabled={listsOriginal}
 					/>
 					<span class="text-sm">
 						{m.settings_languages_profiles_preferOriginalAudio()}
+						{#if listsOriginal}
+							<span class="block text-xs text-base-content/60">
+								{m.settings_languages_profiles_preferOriginalIgnored()}
+							</span>
+						{/if}
 					</span>
 				</label>
 				<label
@@ -467,6 +493,9 @@
 				<p class="text-xs text-base-content/50">
 					{m.settings_languages_profiles_audioLanguagesHint()}
 				</p>
+				<p class="text-xs text-base-content/50">
+					{m.settings_languages_profiles_originalLanguageHint()}
+				</p>
 				{#each formAudioLanguages as code, i (i)}
 					<div class="flex flex-wrap items-center gap-1.5 rounded-lg bg-base-200/50 px-2.5 py-1.5">
 						<span class="w-4 shrink-0 text-center font-mono text-xs text-base-content/50">
@@ -478,6 +507,12 @@
 							onchange={(e) => updateAudioLanguage(i, e.currentTarget.value)}
 							aria-label={m.settings_languages_profiles_fallbackAudioLanguage()}
 						>
+							<option
+								value={ORIGINAL_AUDIO_LANGUAGE}
+								disabled={listsOriginal && code !== ORIGINAL_AUDIO_LANGUAGE}
+							>
+								{m.settings_languages_profiles_originalLanguageOption()}
+							</option>
 							{#each LANGUAGES as lang (lang.code)}
 								<option value={lang.code}>{lang.name}</option>
 							{/each}

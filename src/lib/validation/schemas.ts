@@ -882,6 +882,7 @@ import {
 	isValidLanguageCode,
 	type LanguageTag
 } from '#lib/shared/languages.js';
+import { ORIGINAL_AUDIO_LANGUAGE } from '#lib/shared/language-profile.js';
 import { CAPTURED_LOG_LEVELS, CAPTURED_LOG_DOMAINS } from '#lib/logging/log-capture.js';
 
 /**
@@ -916,13 +917,33 @@ export const languageTagSchema = z
 export const subtitleRequirementSchema = z.object({
 	tag: languageTagSchema,
 	variant: z.enum(['regular', 'forced', 'both']).default('regular'),
-	accessibility: z.enum(['any', 'prefer-hi', 'require-hi', 'exclude-hi']).default('any')
+	accessibility: z.enum(['any', 'prefer-hi', 'require-hi', 'exclude-hi']).default('any'),
+	/** Audio languages that make this requirement unnecessary (deduped; empty is dropped). */
+	satisfiedByAudio: z
+		.array(languageTagSchema)
+		.max(20)
+		.transform((tags) => {
+			const unique = [...new Set(tags)];
+			return unique.length > 0 ? unique : undefined;
+		})
+		.optional()
 });
+
+/**
+ * One entry of the ordered audio list: a language tag, or the
+ * `ORIGINAL_AUDIO_LANGUAGE` placeholder (the title's original language).
+ */
+const audioLanguageEntrySchema = z.union([z.literal(ORIGINAL_AUDIO_LANGUAGE), languageTagSchema]);
 
 /** Combined profile audio preferences. */
 export const audioPreferenceSchema = z.object({
 	preferOriginal: z.boolean().default(true),
-	languages: z.array(languageTagSchema).default([]),
+	languages: z
+		.array(audioLanguageEntrySchema)
+		.default([])
+		.refine((tags) => tags.filter((tag) => tag === ORIGINAL_AUDIO_LANGUAGE).length <= 1, {
+			message: 'The original language can appear only once'
+		}),
 	mode: z.enum(['prefer', 'require']).default('prefer'),
 	requireAll: z.boolean().default(false)
 });

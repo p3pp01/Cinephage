@@ -14,6 +14,7 @@
 	import { requirementKey, type SubtitleRequirement } from '#lib/shared/language-profile.js';
 	import { ALL_LANGUAGE_OPTIONS, getLanguageName } from '#lib/shared/languages.js';
 	import { Search, MoveUp, MoveDown, X } from '@lucide/svelte';
+	import SatisfiedByAudioEditor from './SatisfiedByAudioEditor.svelte';
 	interface Props {
 		/** Effective requirements in force (override or profile chain). */
 		requirements: SubtitleRequirement[];
@@ -72,6 +73,12 @@
 	function addRequirement() {
 		dirty = true;
 		list.push({ tag: 'en', variant: 'regular', accessibility: 'any' });
+	}
+
+	function setSatisfiedByAudio(index: number, next: string[]) {
+		dirty = true;
+		const { satisfiedByAudio: _previous, ...rest } = list[index];
+		list[index] = next.length > 0 ? { ...rest, satisfiedByAudio: next } : rest;
 	}
 
 	function removeRequirement(index: number) {
@@ -206,6 +213,10 @@
 							<Search class="h-4 w-4" />
 						</button>
 					{/if}
+					<SatisfiedByAudioEditor
+						value={requirement.satisfiedByAudio}
+						onChange={(next) => setSatisfiedByAudio(index, next)}
+					/>
 				{:else}
 					<span class="text-sm">
 						{getLanguageName(requirement.tag)}
@@ -214,6 +225,7 @@
 							{#if requirement.accessibility !== 'any'}· {requirement.accessibility}{/if}
 						</span>
 					</span>
+					<SatisfiedByAudioEditor value={requirement.satisfiedByAudio} editable={false} />
 				{/if}
 			</li>
 		{/each}

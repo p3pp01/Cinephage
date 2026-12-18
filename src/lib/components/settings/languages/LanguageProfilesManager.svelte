@@ -4,7 +4,7 @@
 	import { Plus, Trash2, Pencil, Star, Globe, Copy, Loader2 } from '@lucide/svelte';
 	import { getResponseErrorMessage } from '#lib/utils/http.js';
 	import { getLanguageName } from '#lib/shared/languages.js';
-	import { requirementKey } from '#lib/shared/language-profile.js';
+	import { ORIGINAL_AUDIO_LANGUAGE, requirementKey } from '#lib/shared/language-profile.js';
 	import type { LanguageProfileV2 } from '#lib/shared/language-profile.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import { SettingsSection } from '#lib/components/ui/settings/index.js';
@@ -180,12 +180,22 @@
 									>
 										<span>
 											{m.settings_languages_profiles_cardAudioLabel()}
-											{profile.audio.preferOriginal
-												? m.settings_languages_profiles_cardAudioPreferOriginal()
-												: m.settings_languages_profiles_cardAudioNoPreference()}
+											{#if profile.audio.languages?.includes(ORIGINAL_AUDIO_LANGUAGE)}
+												<!-- The list itself places the original language. -->
+											{:else}
+												{profile.audio.preferOriginal
+													? m.settings_languages_profiles_cardAudioPreferOriginal()
+													: m.settings_languages_profiles_cardAudioNoPreference()}
+												{#if profile.audio.languages?.length}&middot;{/if}
+											{/if}
 											{#if profile.audio.languages?.length}
-												&middot;
-												{profile.audio.languages.map((code) => getLanguageName(code)).join(', ')}
+												{profile.audio.languages
+													.map((code) =>
+														code === ORIGINAL_AUDIO_LANGUAGE
+															? m.settings_languages_profiles_originalLanguageOption()
+															: getLanguageName(code)
+													)
+													.join(', ')}
 											{/if}
 										</span>
 										{#if profile.audio?.mode === 'require'}
@@ -212,6 +222,15 @@
 											{#if requirement.accessibility !== 'any'}
 												<span class="text-xs"
 													>({accessibilityLabel(requirement.accessibility)})</span
+												>
+											{/if}
+											{#if requirement.satisfiedByAudio?.length}
+												<span class="text-xs"
+													>({m.settings_languages_profiles_satisfiedByAudioSummary({
+														languages: requirement.satisfiedByAudio
+															.map((code) => getLanguageName(code))
+															.join(', ')
+													})})</span
 												>
 											{/if}
 											{#if i === profile.cutoffRank}

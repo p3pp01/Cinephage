@@ -187,7 +187,8 @@ export function resolveAudioPreferenceBucket<T extends { language?: string }>(
  * pseudo-codes) optionally merged with structured indexer attrs.
  *
  * Same bucket semantics as the single-candidate ranking, extended for the
- * pseudo-codes: 'orig' counts as an original-language match, and 'multi'
+ * pseudo-codes: 'orig' counts as an original-language match (bucket 0 under
+ * `originalLanguageCounts`, else the original's position in the list), and 'multi'
  * ranks as a preferred candidate at the position just after the last
  * explicitly-matching language - a multi-audio pack probably contains a
  * preferred language, but titles are claims, not proof.
@@ -209,8 +210,14 @@ export function rankLanguageEvidenceSet(
 		let best = Infinity;
 		const matchedIndexes = new Set<number>();
 		for (const tag of languages) {
-			if (tag === 'multi' || tag === 'orig') continue;
-			const index = getLanguagePriority(tag, preference.languages);
+			if (tag === 'multi') continue;
+			if (tag === 'orig' && !originalLanguage) continue;
+			// 'orig' ("+ Original" marks) is the original language, at the
+			// position the list gives it.
+			const index = getLanguagePriority(
+				tag === 'orig' ? originalLanguage! : tag,
+				preference.languages
+			);
 			if (index === Infinity) continue;
 			matchedIndexes.add(index);
 			if (index < best) best = index;

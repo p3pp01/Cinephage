@@ -6344,5 +6344,13 @@
 	"requests_searchQueued": "Búsqueda en cola",
 	"requests_searchRunning": "Buscando ahora",
 	"requests_searchRetryAt": "La búsqueda se reintentará {time}",
-	"requests_searchNeedsAttention": "La búsqueda automática se detuvo tras {count} intentos"
+	"requests_searchNeedsAttention": "La búsqueda automática se detuvo tras {count} intentos",
+	"settings_languages_profiles_originalLanguageOption": "Idioma original",
+	"settings_languages_profiles_originalLanguageHint": "«Idioma original» representa el idioma original de cada título (japonés para un anime, coreano para una película coreana) en esa posición del orden.",
+	"settings_languages_profiles_preferOriginalIgnored": "No se usa: la lista ya coloca el idioma original.",
+	"settings_languages_profiles_satisfiedByAudioLabel": "No hace falta si el audio es:",
+	"settings_languages_profiles_satisfiedByAudioAdd": "Añadir idioma de audio",
+	"settings_languages_profiles_satisfiedByAudioRemove": "Quitar {language}",
+	"settings_languages_profiles_satisfiedByAudioSummary": "no hace falta con audio en {languages}",
+	"settings_languages_profiles_satisfiedByAudioHelp": "Un requisito con idiomas de audio cuenta como cumplido cuando el audio medido del archivo (ffprobe) incluye uno de ellos. Los archivos aún sin medir siguen necesitando los subtítulos."
 }
