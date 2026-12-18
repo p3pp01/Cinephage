@@ -22,16 +22,31 @@ import {
 import { ensureServicesInitialized } from '#lib/server/services/initializer.js';
 import '#lib/server/services/shutdown.js';
 import { handleError } from '#lib/server/hooks/error-handler.js';
-import { isTrustedOrigin } from '#lib/server/utils/origin.js';
+import { isTrustedOrigin, toOrigin } from '#lib/server/utils/origin.js';
+import { getSystemSettingsService } from '#lib/server/settings/SystemSettingsService.js';
 import { tunerAuthErrorHeaders, tunerStreamingKey } from '#lib/server/livetv/hdhomerun.js';
 
 import { stripBase, withBase } from '#lib/paths.js';
 export { handleError };
 
+/**
+ * The External URL set in Settings counts as an operator-configured origin,
+ * like ORIGIN or BETTER_AUTH_URL (Better Auth already trusts it). Exact
+ * origin match only; a failed lookup trusts nothing.
+ */
+async function isExternalUrlOrigin(requestOrigin: string): Promise<boolean> {
+	try {
+		const externalUrl = await getSystemSettingsService().getExternalUrl();
+		return externalUrl !== null && toOrigin(externalUrl) === requestOrigin;
+	} catch {
+		return false;
+	}
+}
+
 // SvelteKit's built-in csrf.trustedOrigins uses Array.includes() (exact match only) so
 // wildcard LAN patterns never work. We disable it in svelte.config.js and do the check
 // here where we can use proper local-network detection + env-var trusted origins.
-const csrfGuard: Handle = ({ event, resolve }) => {
+const csrfGuard: Handle = async ({ event, resolve }) => {
 	const { request } = event;
 
 	const method = request.method.toUpperCase();
@@ -53,7 +68,7 @@ const csrfGuard: Handle = ({ event, resolve }) => {
 		return resolve(event);
 	}
 
-	if (!isTrustedOrigin(requestOrigin)) {
+	if (!isTrustedOrigin(requestOrigin) && !(await isExternalUrlOrigin(requestOrigin))) {
 		return new Response(`Cross-site ${method} form submissions are forbidden`, { status: 403 });
 	}
 
