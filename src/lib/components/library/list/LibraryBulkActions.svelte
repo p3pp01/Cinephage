@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
 	/**
 	 * Everything the library lists do with a selection: the floating action bar and
 	 * the four dialogs behind it (quality profile, language profile, single-item
@@ -13,7 +14,7 @@
 	import BulkDeleteModal from '#lib/components/library/BulkDeleteModal.svelte';
 	import DeleteConfirmationModal from '#lib/components/ui/modal/DeleteConfirmationModal.svelte';
 	import type { QualityProfileOption } from '#lib/types/profile.js';
-	import { mediaTypeCountLabel } from '#lib/utils/media-type.js';
+	import { libraryItemCountLabel } from '#lib/components/library/media-view.js';
 
 	interface Props {
 		/** Admin only - the whole block is hidden for viewer accounts. */
@@ -97,7 +98,7 @@
 		{selectedCount}
 		{loading}
 		{currentAction}
-		itemLabel={mediaTypeCountLabel(mediaType, selectedCount)}
+		itemLabel={libraryItemCountLabel(mediaType, selectedCount)}
 		{onMonitor}
 		{onUnmonitor}
 		{onChangeQuality}

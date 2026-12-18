@@ -358,7 +358,7 @@
 			}
 		} catch (error) {
 			toasts.error(
-				error instanceof Error ? error.message : 'Failed to auto-search collection subtitles'
+				error instanceof Error ? error.message : m.library_movies_collectionSubtitleSearchFailed()
 			);
 		} finally {
 			collectionSubtitleAutoSearching.delete(collectionId);
@@ -605,11 +605,15 @@
 						: 'btn-ghost'}"
 					onclick={() => viewPreferences.toggleGroupByCollection()}
 					aria-pressed={viewPreferences.groupByCollection}
-					aria-label={viewPreferences.groupByCollection ? 'Hide collections' : 'Show collections'}
-					title={viewPreferences.groupByCollection ? 'Hide collections' : 'Show collections'}
+					aria-label={viewPreferences.groupByCollection
+						? m.library_movies_hideCollections()
+						: m.library_movies_showCollections()}
+					title={viewPreferences.groupByCollection
+						? m.library_movies_hideCollections()
+						: m.library_movies_showCollections()}
 				>
 					<Layers class="h-4 w-4" />
-					<span class="hidden xl:inline">Collections</span>
+					<span class="hidden xl:inline">{m.library_movies_collections()}</span>
 				</button>
 			{/if}
 
@@ -619,10 +623,10 @@
 						tabindex="0"
 						role="button"
 						class="btn gap-1.5 btn-ghost btn-xs sm:btn-sm"
-						aria-label="Monitoring actions"
+						aria-label={m.library_monitoringActions_label()}
 					>
 						<Eye class="h-4 w-4" />
-						<span class="hidden xl:inline">Monitoring</span>
+						<span class="hidden xl:inline">{m.library_edit_sectionMonitoring()}</span>
 						<ChevronDown class="hidden h-3 w-3 sm:block" />
 					</div>
 					<ul
@@ -683,7 +687,7 @@
 			discoverHref={resolvePath('/discover?type=movie')}
 			discoverLabel={m.library_movies_discoverMovies()}
 			searchDiscoverHref={resolvePath(`/discover?type=movie&q=${encodeURIComponent(searchQuery)}`)}
-			searchDiscoverLabel="Search in Discover"
+			searchDiscoverLabel={m.library_searchInDiscover()}
 			noSearchTitle={m.library_movies_noSearchMatch({ query: searchQuery })}
 			noSearchHint={m.library_movies_tryDifferentSearch()}
 			clearSearchLabel={m.library_movies_clearSearchBtn()}
@@ -756,7 +760,7 @@
 											onclick={() =>
 												handleCollectionSubtitleAutoSearch(group.collectionId!, group.name ?? '')}
 											disabled={collectionSubtitleAutoSearching.has(group.collectionId)}
-											title="Auto-download subtitles for collection"
+											title={m.library_movies_collectionSubtitleSearchTitle()}
 										>
 											{#if collectionSubtitleAutoSearching.has(group.collectionId)}
 												<Loader2 size={14} class="animate-spin" />

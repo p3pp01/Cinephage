@@ -44,7 +44,11 @@
 				? m.music_groupEps()
 				: type === 'Single'
 					? m.music_groupSingles()
-					: type;
+					: type === 'Broadcast'
+						? m.music_groupBroadcasts()
+						: type === 'Other'
+							? m.music_groupOther()
+							: type;
 
 	let filter = $state('');
 	let searchingDiscography = $state(false);

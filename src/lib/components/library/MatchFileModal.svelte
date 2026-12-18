@@ -174,7 +174,7 @@
 				<div class="h-16 w-12 shrink-0 overflow-hidden rounded">
 					<TmdbImage
 						path={selectedShow.poster_path ?? null}
-						alt={selectedShow.name ?? 'Show poster'}
+						alt={selectedShow.name ?? m.library_matchFile_showPosterAlt()}
 						size="w92"
 						class="h-full w-full object-cover"
 					/>
@@ -223,18 +223,13 @@
 				{:else}
 					<Check class="h-4 w-4" />
 				{/if}
-				{m.library_matchFile_matchTo({ title: selectedShow?.name || 'Unknown' })}
+				{m.library_matchFile_matchTo({ title: selectedShow?.name || m.common_unknown() })}
 			</button>
 		</div>
 	{:else}
 		<MatchSearchField
 			bind:value={searchQuery}
-			placeholder={m.library_matchFile_searchPlaceholder({
-				type:
-					searchType === 'movie'
-						? m.common_movies().toLowerCase()
-						: m.common_tvShows().toLowerCase()
-			})}
+			placeholder={m.library_matchFile_searchPlaceholder()}
 			searching={search.searching}
 			onEnter={() => search.run()}
 			class="mt-4"

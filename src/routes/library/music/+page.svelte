@@ -947,10 +947,10 @@
 						tabindex="0"
 						role="button"
 						class="btn gap-1.5 btn-ghost btn-xs sm:btn-sm"
-						aria-label="Monitoring actions"
+						aria-label={m.library_monitoringActions_label()}
 					>
 						<Eye class="h-4 w-4" />
-						<span class="hidden xl:inline">Monitoring</span>
+						<span class="hidden xl:inline">{m.library_edit_sectionMonitoring()}</span>
 						<ChevronDown class="hidden h-3 w-3 sm:block" />
 					</div>
 					<ul
@@ -1096,7 +1096,7 @@
 							href={resolvePath(`/discover?type=music&q=${encodeURIComponent(searchQuery)}`)}
 							class="btn btn-primary"
 						>
-							Search in Discover
+							{m.library_searchInDiscover()}
 						</a>
 					</div>
 				</div>

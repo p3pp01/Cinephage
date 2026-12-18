@@ -776,7 +776,7 @@
 			});
 
 			if (!payload || typeof payload !== 'object') {
-				browserError = 'Invalid response from filesystem browser';
+				browserError = m.library_folderBrowser_invalidResponse();
 				return;
 			}
 
@@ -797,7 +797,7 @@
 			browserParentPath = data.parentPath ?? null;
 			browserEntries = data.entries ?? [];
 		} catch (error) {
-			browserError = error instanceof Error ? error.message : 'Failed to browse path';
+			browserError = error instanceof Error ? error.message : m.library_import_browsePathFailed();
 		} finally {
 			browserLoading = false;
 		}
@@ -1926,7 +1926,7 @@
 	function buildImportPayload(group: DetectionGroup) {
 		const state = getGroupState(group);
 		if (!state.selectedMatch) {
-			throw new Error(`No match selected for "${group.displayName}"`);
+			throw new Error(m.library_import_noMatchSelected({ name: group.displayName }));
 		}
 
 		const resolvedImportTarget = state.selectedMatch.inLibrary ? 'existing' : state.importTarget;
@@ -2101,16 +2101,16 @@
 		try {
 			const resolved = await resolveUnmatched(entries);
 			if (resolved.missing.length > 0) {
-				toasts.warning(`${resolved.missing.length} download(s) left the client and were skipped`);
+				toasts.warning(m.library_import_downloadsLeftClient({ count: resolved.missing.length }));
 			}
 			if (resolved.alreadyTracked.length > 0) {
 				toasts.warning(
-					`${resolved.alreadyTracked.length} download(s) are already tracked - see the Queue tab`
+					m.library_import_downloadsAlreadyTracked({ count: resolved.alreadyTracked.length })
 				);
 			}
 			const usable = resolved.resolved.filter((r) => r.localPath);
 			if (resolved.resolved.length - usable.length > 0) {
-				toasts.warning('Some downloads have no resolvable path and were skipped');
+				toasts.warning(m.library_import_downloadsNoPath());
 			}
 			if (usable.length === 0) return;
 
@@ -2189,7 +2189,7 @@
 				step = 2;
 			}
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Failed to load unmatched downloads');
+			toasts.error(error instanceof Error ? error.message : m.activity_unmatched_loadFailed());
 		}
 	}
 
@@ -2469,11 +2469,13 @@
 			]);
 			if (tracked.skipped.length > 0) {
 				toasts.warning(
-					`Imported but not tracked: ${tracked.skipped.map((s) => s.reason).join(', ')}`
+					m.library_import_importedNotTrackedReasons({
+						reasons: tracked.skipped.map((s) => s.reason).join(', ')
+					})
 				);
 			}
 		} catch {
-			toasts.warning('Imported but not tracked - the download is still unmatched');
+			toasts.warning(m.library_import_importedNotTracked());
 		}
 	}
 
@@ -2513,11 +2515,14 @@
 				continueWithNextDetected();
 			} else {
 				toasts.warning(
-					`Enroll skipped: ${result.skipped.map((s) => s.reason).join(', ') || 'unknown'}`
+					m.library_import_enrollSkipped({
+						reasons:
+							result.skipped.map((s) => s.reason).join(', ') || m.common_unknown().toLowerCase()
+					})
 				);
 			}
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Enroll failed');
+			toasts.error(error instanceof Error ? error.message : m.library_import_enrollFailed());
 		} finally {
 			executingImport = false;
 		}
@@ -2545,11 +2550,14 @@
 				continueWithNextDetected();
 			} else {
 				toasts.warning(
-					`Link skipped: ${result.skipped.map((s) => s.reason).join(', ') || 'unknown'}`
+					m.library_import_linkSkipped({
+						reasons:
+							result.skipped.map((s) => s.reason).join(', ') || m.common_unknown().toLowerCase()
+					})
 				);
 			}
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Link failed');
+			toasts.error(error instanceof Error ? error.message : m.library_import_linkFailed());
 		} finally {
 			executingImport = false;
 		}
@@ -2588,7 +2596,7 @@
 			}
 			step = 4;
 		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Import failed';
+			const message = error instanceof Error ? error.message : m.music_importFailedTitle();
 			if (isDirectLibraryImportContext) {
 				executeError = message;
 				step = 4;
@@ -2623,7 +2631,7 @@
 			}
 			step = 4;
 		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Import failed';
+			const message = error instanceof Error ? error.message : m.music_importFailedTitle();
 			if (isDirectLibraryImportContext) {
 				executeError = message;
 				step = 4;
@@ -2868,7 +2876,7 @@
 				]);
 				if (result.tracked === 0) {
 					errors.push(
-						`${group.displayName}: ${result.skipped.map((s) => s.reason).join(', ') || 'skipped'}`
+						`${group.displayName}: ${result.skipped.map((s) => s.reason).join(', ') || m.library_import_reasonSkipped()}`
 					);
 					return false;
 				}
@@ -2883,7 +2891,7 @@
 						) ??
 						null;
 					if (!rootFolderId) {
-						errors.push(`${group.displayName}: no destination library`);
+						errors.push(m.library_import_groupNoDestination({ name: group.displayName }));
 						return false;
 					}
 				}
@@ -2899,7 +2907,7 @@
 				]);
 				if (result.enrolled === 0) {
 					errors.push(
-						`${group.displayName}: ${result.skipped.map((s) => s.reason).join(', ') || 'skipped'}`
+						`${group.displayName}: ${result.skipped.map((s) => s.reason).join(', ') || m.library_import_reasonSkipped()}`
 					);
 					return false;
 				}
@@ -2907,7 +2915,9 @@
 			markGroupImported(group.id);
 			return true;
 		} catch (error) {
-			errors.push(`${group.displayName}: ${error instanceof Error ? error.message : 'failed'}`);
+			errors.push(
+				`${group.displayName}: ${error instanceof Error ? error.message : m.library_import_reasonFailed()}`
+			);
 			return false;
 		}
 	}
@@ -3015,7 +3025,7 @@
 			executingImport = false;
 			bulkProgress = null;
 			bulkCurrentGroup = null;
-			toasts.error(error instanceof Error ? error.message : 'Failed to start bulk import');
+			toasts.error(error instanceof Error ? error.message : m.library_import_bulkStartFailed());
 		}
 	}
 
@@ -3269,7 +3279,10 @@
 				<div class="mt-4 rounded-lg border border-primary/30 bg-base-200 p-4">
 					<div class="mb-2 flex items-center justify-between text-sm">
 						<span class="font-medium">
-							Importing {bulkProgress.completed + bulkProgress.failed} of {bulkProgress.total}...
+							{m.library_import_bulkProgress({
+								done: bulkProgress.completed + bulkProgress.failed,
+								total: bulkProgress.total
+							})}
 						</span>
 						{#if bulkCurrentGroup}
 							<span class="ml-2 truncate text-base-content/60">{bulkCurrentGroup}</span>
@@ -3282,10 +3295,13 @@
 					></progress>
 					<div class="mt-1 flex justify-between text-xs text-base-content/50">
 						<span
-							>{bulkProgress.completed} completed{#if bulkProgress.failed > 0}, {bulkProgress.failed}
-								failed{/if}</span
+							>{m.library_import_bulkCompleted({
+								count: bulkProgress.completed
+							})}{#if bulkProgress.failed > 0}{m.library_import_bulkFailedSuffix({
+									count: bulkProgress.failed
+								})}{/if}</span
 						>
-						<span>{progressRemaining} remaining</span>
+						<span>{m.library_import_bulkRemaining({ count: progressRemaining })}</span>
 					</div>
 				</div>
 			{/if}
@@ -3327,7 +3343,7 @@
 						<div class="mt-3 alert text-sm alert-warning">
 							<span>
 								{m.activity_unmatched_noDestination({
-									type: selectedMediaType === 'tv' ? 'TV' : 'Movie'
+									type: selectedMediaType === 'tv' ? m.ui_mediaType_tv() : m.common_movie()
 								})}
 								<a class="link" href={resolvePath('/settings/library/root-folders')}
 									>{m.activity_unmatched_noDestinationLink()}</a

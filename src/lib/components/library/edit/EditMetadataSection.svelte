@@ -8,6 +8,8 @@
 	 * forms' element ids distinct when both are mounted.
 	 */
 	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { formatLanguage } from '#lib/utils/format.js';
 
 	interface Props {
 		/** Element id prefix - `movie` or `series`. */
@@ -24,30 +26,44 @@
 		preferOriginalTitle = $bindable<boolean | null>(null)
 	}: Props = $props();
 
-	const LOCALE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-		{ value: 'ar-SA', label: 'Arabic' },
-		{ value: 'zh-CN', label: 'Chinese (zh-CN)' },
-		{ value: 'zh-TW', label: 'Chinese (zh-TW)' },
-		{ value: 'da-DK', label: 'Danish' },
-		{ value: 'nl-NL', label: 'Dutch' },
-		{ value: 'en-US', label: 'English' },
-		{ value: 'fi-FI', label: 'Finnish' },
-		{ value: 'fr-FR', label: 'French' },
-		{ value: 'de-DE', label: 'German' },
-		{ value: 'he-IL', label: 'Hebrew' },
-		{ value: 'hi-IN', label: 'Hindi' },
-		{ value: 'it-IT', label: 'Italian' },
-		{ value: 'ja-JP', label: 'Japanese' },
-		{ value: 'ko-KR', label: 'Korean' },
-		{ value: 'no-NO', label: 'Norwegian' },
-		{ value: 'pl-PL', label: 'Polish' },
-		{ value: 'pt-BR', label: 'Portuguese' },
-		{ value: 'ru-RU', label: 'Russian' },
-		{ value: 'es-ES', label: 'Spanish' },
-		{ value: 'sv-SE', label: 'Swedish' },
-		{ value: 'th-TH', label: 'Thai' },
-		{ value: 'tr-TR', label: 'Turkish' }
-	];
+	/** Metadata locales offered for the explicit mode; names follow the UI language. */
+	const LOCALE_CODES = [
+		'ar-SA',
+		'zh-CN',
+		'zh-TW',
+		'da-DK',
+		'nl-NL',
+		'en-US',
+		'fi-FI',
+		'fr-FR',
+		'de-DE',
+		'he-IL',
+		'hi-IN',
+		'it-IT',
+		'ja-JP',
+		'ko-KR',
+		'no-NO',
+		'pl-PL',
+		'pt-BR',
+		'ru-RU',
+		'es-ES',
+		'sv-SE',
+		'th-TH',
+		'tr-TR'
+	] as const;
+
+	function localeLabel(code: string, uiLocale: string): string {
+		const name = formatLanguage(code.split('-')[0], uiLocale);
+		// Both Chinese variants share a language name: keep the code to tell them apart.
+		return code.startsWith('zh-') ? `${name} (${code})` : name;
+	}
+
+	const LOCALE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = (() => {
+		const uiLocale = getLocale();
+		return LOCALE_CODES.map((code) => ({ value: code, label: localeLabel(code, uiLocale) })).sort(
+			(a, b) => a.label.localeCompare(b.label, uiLocale)
+		);
+	})();
 </script>
 
 <section>

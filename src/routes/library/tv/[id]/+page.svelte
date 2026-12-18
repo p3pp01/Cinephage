@@ -795,9 +795,7 @@
 			}
 
 			if (result?.moveQueued) {
-				toasts.success(
-					'Move queued. File transfer has started and will appear in Activity until completion.'
-				);
+				toasts.success(m.library_movieDetail_moveQueued());
 			} else {
 				series.rootFolderId = editData.rootFolderId;
 				const newFolder = data.rootFolders.find((f) => f.id === editData.rootFolderId);

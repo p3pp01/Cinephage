@@ -42,7 +42,7 @@
 	);
 	function profileNameFor(series: (typeof data.series)[number]): string | null {
 		const id = series.scoringProfileId;
-		if (!id) return profileNameMap.get('balanced') ?? 'Default';
+		if (!id) return profileNameMap.get('balanced') ?? m.common_default();
 		return profileNameMap.get(id) ?? id;
 	}
 
@@ -544,10 +544,10 @@
 						tabindex="0"
 						role="button"
 						class="btn gap-1.5 btn-ghost btn-xs sm:btn-sm"
-						aria-label="Monitoring actions"
+						aria-label={m.library_monitoringActions_label()}
 					>
 						<Eye class="h-4 w-4" />
-						<span class="hidden xl:inline">Monitoring</span>
+						<span class="hidden xl:inline">{m.library_edit_sectionMonitoring()}</span>
 						<ChevronDown class="hidden h-3 w-3 sm:block" />
 					</div>
 					<ul
@@ -591,7 +591,7 @@
 			discoverHref={resolvePath('/discover?type=tv')}
 			discoverLabel={m.library_tv_discoverTvShows()}
 			searchDiscoverHref={resolvePath(`/discover?type=tv&q=${encodeURIComponent(searchQuery)}`)}
-			searchDiscoverLabel="Search in Discover"
+			searchDiscoverLabel={m.library_searchInDiscover()}
 			noSearchTitle={m.library_tv_noSearchMatch({ query: searchQuery })}
 			noSearchHint={m.library_tv_tryDifferentSearch()}
 			clearSearchLabel={m.library_tv_clearSearchBtn()}

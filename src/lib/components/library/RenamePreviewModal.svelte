@@ -13,7 +13,7 @@
 	} from '@lucide/svelte';
 	import type { RenamePreviewResult } from '#lib/server/library/naming/RenamePreviewService.js';
 	import { createFocusTrap, lockBodyScroll } from '#lib/utils/focus.js';
-	import { mediaTypeLabel, type MediaType } from '#lib/utils/media-type.js';
+	import type { MediaType } from '#lib/utils/media-type.js';
 	import {
 		getMovieRenamePreview,
 		getSeriesRenamePreview,
@@ -97,7 +97,7 @@
 			if (!res.ok) throw new Error(await res.text());
 			await loadPreview();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Failed to refresh metadata';
+			error = e instanceof Error ? e.message : m.library_renamePreview_refreshMetadataFailed();
 		} finally {
 			refreshing = false;
 		}
@@ -356,13 +356,16 @@
 					</div>
 
 					{#if preview.missingCollectionData}
+						{@const collectionWarningParts = m
+							.library_renamePreview_missingCollectionBody({ token: '%TOKEN%' })
+							.split('%TOKEN%')}
 						<div class="mb-4 alert alert-warning">
 							<AlertTriangle class="h-4 w-4 shrink-0" />
 							<div class="min-w-0 flex-1 text-sm">
-								<p class="font-medium">No collection data</p>
+								<p class="font-medium">{m.library_renamePreview_missingCollectionTitle()}</p>
 								<p class="text-warning-content/80">
-									Your folder template uses <code class="font-mono">{'{Collection}'}</code> but this movie
-									has no collection data - paths may be incorrect. Refresh metadata to fetch it from TMDB.
+									{collectionWarningParts[0]}<code class="font-mono">{'{Collection}'}</code
+									>{collectionWarningParts[1] ?? ''}
 								</p>
 							</div>
 							<button
@@ -373,10 +376,10 @@
 							>
 								{#if refreshing}
 									<RefreshCw class="h-3 w-3 animate-spin" />
-									Refreshing...
+									{m.library_renamePreview_refreshing()}
 								{:else}
 									<RefreshCw class="h-3 w-3" />
-									Refresh Metadata
+									{m.library_renamePreview_refreshMetadata()}
 								{/if}
 							</button>
 						</div>
@@ -384,9 +387,7 @@
 
 					{#if preview.totalFiles === 0}
 						<div class="py-10 text-center text-base-content/60">
-							{m.library_renamePreview_noFilesFound({
-								type: mediaType === 'music' ? 'album' : mediaTypeLabel(mediaType)
-							})}.
+							{m.library_renamePreview_noFilesFound()}.
 						</div>
 					{:else if !hasChanges}
 						<div class="py-10 text-center text-base-content/60">
