@@ -92,14 +92,35 @@ interface TmdbSnapshot {
 export class RequestService {
 	/** Per-user promise chain: serializes creations against double-clicks. */
 	private createChains = new Map<string, Promise<unknown>>();
+	/**
+	 * Per-media promise chain: the duplicate check and the insert of one
+	 * request for a title run before another requester's check for the same
+	 * title starts, so two users can't both pass it. Always taken inside the
+	 * per-user chain, never the other way round.
+	 */
+	private mediaChains = new Map<string, Promise<unknown>>();
 
 	private async serialized<T>(userId: string, fn: () => Promise<T>): Promise<T> {
-		const prior = this.createChains.get(userId) ?? Promise.resolve();
+		return this.runExclusive(this.createChains, userId, fn);
+	}
+
+	private async runExclusive<T>(
+		chains: Map<string, Promise<unknown>>,
+		key: string,
+		fn: () => Promise<T>
+	): Promise<T> {
+		const prior = chains.get(key) ?? Promise.resolve();
 		const next = prior.then(fn, fn);
-		this.createChains.set(
-			userId,
-			next.catch(() => undefined)
+		const tail = next.then(
+			() => undefined,
+			() => undefined
 		);
+		chains.set(key, tail);
+		// Drop the entry once nothing is queued behind it, so the map doesn't
+		// keep one settled promise per user or title forever.
+		void tail.then(() => {
+			if (chains.get(key) === tail) chains.delete(key);
+		});
 		return next;
 	}
 
@@ -284,134 +305,145 @@ export class RequestService {
 			this.validateScopeAgainstSnapshot(scope, snapshot);
 		}
 
-		// --- Cooldown: last declined/expired request for this media (any requester) ---
-		if (settings.reRequestCooldownDays > 0) {
-			const cutoff = new Date(
-				Date.now() - settings.reRequestCooldownDays * 86_400_000
-			).toISOString();
-			const recentDecline = await db
-				.select({ id: requests.id })
-				.from(requests)
-				.where(
-					and(
-						eq(requests.mediaType, input.mediaType),
-						eq(requests.tmdbId, input.tmdbId),
-						inArray(requests.status, ['declined', 'expired']),
-						gt(requests.decidedAt, cutoff)
-					)
-				)
-				.limit(1);
-			if (recentDecline.length > 0) {
-				throw new RequestError(
-					'cooldown',
-					`This media was recently declined; re-requesting is blocked for ${settings.reRequestCooldownDays} days`,
-					403,
-					{ cooldownDays: settings.reRequestCooldownDays }
-				);
-			}
-		}
-
-		// --- In-library rules + duplicate scope ---
-		const effectiveScope = await this.computeEffectiveScope(input.mediaType, input.tmdbId, scope);
-
-		const activeRequests = await db
-			.select({ seasons: requests.seasons, episodes: requests.episodes })
-			.from(requests)
-			.where(
-				and(
-					eq(requests.mediaType, input.mediaType),
-					eq(requests.tmdbId, input.tmdbId),
-					inArray(requests.status, [...ACTIVE_REQUEST_STATUSES])
-				)
-			);
-		if (input.mediaType === 'movie' && activeRequests.length > 0) {
-			throw new RequestError('duplicate_request', 'An active request already exists', 409);
-		}
-		if (input.mediaType === 'series') {
-			const overlap = this.findScopeOverlap(
-				{ seasons: effectiveScope.seasons, episodes: effectiveScope.episodes },
-				activeRequests.map((r) => ({
-					seasons: r.seasons ?? [],
-					episodes: r.episodes ?? []
-				}))
-			);
-			if (overlap) {
-				throw new RequestError(
-					'duplicate_request',
-					'An active request already covers part of this selection',
-					409,
-					overlap
-				);
-			}
-		}
-
-		// --- Quota ---
-		if (requester.role !== 'admin') {
-			const quota = await this.getQuota(requester.id, requester.role);
-			if (input.mediaType === 'movie') {
-				if (quota.movie.restricted) {
-					throw new RequestError('movie_quota', 'Movie request quota exceeded', 403, {
-						quota: quota.movie
-					});
+		const created = await this.runExclusive(
+			this.mediaChains,
+			`${input.mediaType}:${input.tmdbId}`,
+			async () => {
+				// --- Cooldown: last declined/expired request for this media (any requester) ---
+				if (settings.reRequestCooldownDays > 0) {
+					const cutoff = new Date(
+						Date.now() - settings.reRequestCooldownDays * 86_400_000
+					).toISOString();
+					const recentDecline = await db
+						.select({ id: requests.id })
+						.from(requests)
+						.where(
+							and(
+								eq(requests.mediaType, input.mediaType),
+								eq(requests.tmdbId, input.tmdbId),
+								inArray(requests.status, ['declined', 'expired']),
+								gt(requests.decidedAt, cutoff)
+							)
+						)
+						.limit(1);
+					if (recentDecline.length > 0) {
+						throw new RequestError(
+							'cooldown',
+							`This media was recently declined; re-requesting is blocked for ${settings.reRequestCooldownDays} days`,
+							403,
+							{ cooldownDays: settings.reRequestCooldownDays }
+						);
+					}
 				}
-			} else {
-				// Seasons unit counts distinct seasons touched, including those
-				// only reached through episode picks - the same definition
-				// countTvUnits uses for `used`, so enforcement and accounting
-				// cannot diverge.
-				const needed =
-					settings.tvQuotaUnit === 'seasons'
-						? new Set([
-								...effectiveScope.seasons,
-								...effectiveScope.episodes.map((e) => e.seasonNumber)
-							]).size
-						: effectiveScope.episodes.length +
-							effectiveScope.seasons.reduce(
-								(sum, s) => sum + (snapshot.seasonEpisodeCounts.get(s) ?? 0),
-								0
-							);
-				if (quota.tv.remaining !== null && needed > quota.tv.remaining) {
-					throw new RequestError('tv_quota', 'TV request quota exceeded', 403, {
-						quota: quota.tv,
-						needed
-					});
-				}
-			}
-		}
 
+				// --- In-library rules + duplicate scope ---
+				const effectiveScope = await this.computeEffectiveScope(
+					input.mediaType,
+					input.tmdbId,
+					scope
+				);
+
+				const activeRequests = await db
+					.select({ seasons: requests.seasons, episodes: requests.episodes })
+					.from(requests)
+					.where(
+						and(
+							eq(requests.mediaType, input.mediaType),
+							eq(requests.tmdbId, input.tmdbId),
+							inArray(requests.status, [...ACTIVE_REQUEST_STATUSES])
+						)
+					);
+				if (input.mediaType === 'movie' && activeRequests.length > 0) {
+					throw new RequestError('duplicate_request', 'An active request already exists', 409);
+				}
+				if (input.mediaType === 'series') {
+					const overlap = this.findScopeOverlap(
+						{ seasons: effectiveScope.seasons, episodes: effectiveScope.episodes },
+						activeRequests.map((r) => ({
+							seasons: r.seasons ?? [],
+							episodes: r.episodes ?? []
+						}))
+					);
+					if (overlap) {
+						throw new RequestError(
+							'duplicate_request',
+							'An active request already covers part of this selection',
+							409,
+							overlap
+						);
+					}
+				}
+
+				// --- Quota ---
+				if (requester.role !== 'admin') {
+					const quota = await this.getQuota(requester.id, requester.role);
+					if (input.mediaType === 'movie') {
+						if (quota.movie.restricted) {
+							throw new RequestError('movie_quota', 'Movie request quota exceeded', 403, {
+								quota: quota.movie
+							});
+						}
+					} else {
+						// Seasons unit counts distinct seasons touched, including those
+						// only reached through episode picks - the same definition
+						// countTvUnits uses for `used`, so enforcement and accounting
+						// cannot diverge.
+						const needed =
+							settings.tvQuotaUnit === 'seasons'
+								? new Set([
+										...effectiveScope.seasons,
+										...effectiveScope.episodes.map((e) => e.seasonNumber)
+									]).size
+								: effectiveScope.episodes.length +
+									effectiveScope.seasons.reduce(
+										(sum, s) => sum + (snapshot.seasonEpisodeCounts.get(s) ?? 0),
+										0
+									);
+						if (quota.tv.remaining !== null && needed > quota.tv.remaining) {
+							throw new RequestError('tv_quota', 'TV request quota exceeded', 403, {
+								quota: quota.tv,
+								needed
+							});
+						}
+					}
+				}
+
+				const expiresAt =
+					settings.pendingTtlDays > 0
+						? new Date(Date.now() + settings.pendingTtlDays * 86_400_000).toISOString()
+						: null;
+
+				const [row] = await db
+					.insert(requests)
+					.values({
+						mediaType: input.mediaType,
+						tmdbId: input.tmdbId,
+						title: snapshot.title,
+						posterPath: snapshot.posterPath,
+						year: snapshot.year,
+						status: 'pending',
+						seasons: input.mediaType === 'series' ? effectiveScope.seasons : null,
+						episodes: input.mediaType === 'series' ? effectiveScope.episodes : null,
+						// Snapshot at create: pending whole-season requests must debit
+						// TV quota in episode units immediately (approval later refines
+						// the counts from the actual episode rows).
+						episodeCountSnapshot:
+							input.mediaType === 'series'
+								? effectiveScope.seasons.map((s) => ({
+										season: s,
+										count: snapshot.seasonEpisodeCounts.get(s) ?? 0
+									}))
+								: null,
+						requestedBy: requester.id,
+						actingUserId: requester.actingUserId ?? null,
+						scoringProfileId,
+						expiresAt
+					})
+					.returning();
+				return row;
+			}
+		);
 		const now = new Date().toISOString();
-		const expiresAt =
-			settings.pendingTtlDays > 0
-				? new Date(Date.now() + settings.pendingTtlDays * 86_400_000).toISOString()
-				: null;
-
-		const [created] = await db
-			.insert(requests)
-			.values({
-				mediaType: input.mediaType,
-				tmdbId: input.tmdbId,
-				title: snapshot.title,
-				posterPath: snapshot.posterPath,
-				year: snapshot.year,
-				status: 'pending',
-				seasons: input.mediaType === 'series' ? effectiveScope.seasons : null,
-				episodes: input.mediaType === 'series' ? effectiveScope.episodes : null,
-				// Snapshot at create: pending whole-season requests must debit
-				// TV quota in episode units immediately (approval later refines
-				// the counts from the actual episode rows).
-				episodeCountSnapshot:
-					input.mediaType === 'series'
-						? effectiveScope.seasons.map((s) => ({
-								season: s,
-								count: snapshot.seasonEpisodeCounts.get(s) ?? 0
-							}))
-						: null,
-				requestedBy: requester.id,
-				actingUserId: requester.actingUserId ?? null,
-				scoringProfileId,
-				expiresAt
-			})
-			.returning();
 
 		requestStreamEvents.emitRefresh({
 			requesterId: requester.id,
@@ -471,97 +503,104 @@ export class RequestService {
 			throw new RequestError('not_found', 'Release group not found', 404);
 		}
 
-		// Cooldown: last declined/expired request for the same release group.
-		if (settings.reRequestCooldownDays > 0) {
-			const cutoff = new Date(
-				Date.now() - settings.reRequestCooldownDays * 86_400_000
-			).toISOString();
-			const recentDecline = await db
-				.select({ id: requests.id })
-				.from(requests)
-				.where(
-					and(
-						eq(requests.mediaType, 'music'),
-						eq(requests.mbid, releaseGroupMbid),
-						inArray(requests.status, ['declined', 'expired']),
-						gt(requests.decidedAt, cutoff)
+		const created = await this.runExclusive(
+			this.mediaChains,
+			`music:${releaseGroupMbid}`,
+			async () => {
+				// Cooldown: last declined/expired request for the same release group.
+				if (settings.reRequestCooldownDays > 0) {
+					const cutoff = new Date(
+						Date.now() - settings.reRequestCooldownDays * 86_400_000
+					).toISOString();
+					const recentDecline = await db
+						.select({ id: requests.id })
+						.from(requests)
+						.where(
+							and(
+								eq(requests.mediaType, 'music'),
+								eq(requests.mbid, releaseGroupMbid),
+								inArray(requests.status, ['declined', 'expired']),
+								gt(requests.decidedAt, cutoff)
+							)
+						)
+						.limit(1);
+					if (recentDecline.length > 0) {
+						throw new RequestError(
+							'cooldown',
+							`This album was recently declined; re-requesting is blocked for ${settings.reRequestCooldownDays} days`,
+							403,
+							{ cooldownDays: settings.reRequestCooldownDays }
+						);
+					}
+				}
+
+				const [album] = await db
+					.select({ id: albums.id, hasFile: albums.hasFile, monitored: albums.monitored })
+					.from(albums)
+					.where(eq(albums.mbid, releaseGroupMbid))
+					.limit(1);
+				if (album?.hasFile) {
+					throw new RequestError('already_available', 'Album is already in the library', 409);
+				}
+				if (album?.monitored) {
+					throw new RequestError(
+						'already_in_library',
+						'Album is already in the library and monitored',
+						409
+					);
+				}
+
+				const active = await db
+					.select({ id: requests.id })
+					.from(requests)
+					.where(
+						and(
+							eq(requests.mediaType, 'music'),
+							eq(requests.mbid, releaseGroupMbid),
+							inArray(requests.status, [...ACTIVE_REQUEST_STATUSES])
+						)
 					)
-				)
-				.limit(1);
-			if (recentDecline.length > 0) {
-				throw new RequestError(
-					'cooldown',
-					`This album was recently declined; re-requesting is blocked for ${settings.reRequestCooldownDays} days`,
-					403,
-					{ cooldownDays: settings.reRequestCooldownDays }
-				);
+					.limit(1);
+				if (active.length > 0) {
+					throw new RequestError('duplicate_request', 'An active request already exists', 409);
+				}
+
+				if (requester.role !== 'admin') {
+					const quota = await this.getQuota(requester.id, requester.role);
+					if (quota.music.restricted) {
+						throw new RequestError('music_quota', 'Music request quota exceeded', 403, {
+							quota: quota.music
+						});
+					}
+				}
+
+				const expiresAt =
+					settings.pendingTtlDays > 0
+						? new Date(Date.now() + settings.pendingTtlDays * 86_400_000).toISOString()
+						: null;
+
+				const [row] = await db
+					.insert(requests)
+					.values({
+						mediaType: 'music',
+						tmdbId: null,
+						mbid: releaseGroupMbid,
+						title: snapshot.title,
+						coverUrl: snapshot.coverUrl,
+						year: snapshot.year,
+						status: 'pending',
+						seasons: null,
+						episodes: null,
+						episodeCountSnapshot: null,
+						requestedBy: requester.id,
+						actingUserId: requester.actingUserId ?? null,
+						expiresAt
+					})
+					.returning();
+				return row;
 			}
-		}
-
-		const [album] = await db
-			.select({ id: albums.id, hasFile: albums.hasFile, monitored: albums.monitored })
-			.from(albums)
-			.where(eq(albums.mbid, releaseGroupMbid))
-			.limit(1);
-		if (album?.hasFile) {
-			throw new RequestError('already_available', 'Album is already in the library', 409);
-		}
-		if (album?.monitored) {
-			throw new RequestError(
-				'already_in_library',
-				'Album is already in the library and monitored',
-				409
-			);
-		}
-
-		const active = await db
-			.select({ id: requests.id })
-			.from(requests)
-			.where(
-				and(
-					eq(requests.mediaType, 'music'),
-					eq(requests.mbid, releaseGroupMbid),
-					inArray(requests.status, [...ACTIVE_REQUEST_STATUSES])
-				)
-			)
-			.limit(1);
-		if (active.length > 0) {
-			throw new RequestError('duplicate_request', 'An active request already exists', 409);
-		}
-
-		if (requester.role !== 'admin') {
-			const quota = await this.getQuota(requester.id, requester.role);
-			if (quota.music.restricted) {
-				throw new RequestError('music_quota', 'Music request quota exceeded', 403, {
-					quota: quota.music
-				});
-			}
-		}
-
+		);
 		const now = new Date().toISOString();
-		const expiresAt =
-			settings.pendingTtlDays > 0
-				? new Date(Date.now() + settings.pendingTtlDays * 86_400_000).toISOString()
-				: null;
-
-		const [created] = await db
-			.insert(requests)
-			.values({
-				mediaType: 'music',
-				tmdbId: null,
-				mbid: releaseGroupMbid,
-				title: snapshot.title,
-				coverUrl: snapshot.coverUrl,
-				year: snapshot.year,
-				status: 'pending',
-				seasons: null,
-				episodes: null,
-				episodeCountSnapshot: null,
-				requestedBy: requester.id,
-				actingUserId: requester.actingUserId ?? null,
-				expiresAt
-			})
-			.returning();
 
 		requestStreamEvents.emitRefresh({
 			requesterId: requester.id,
