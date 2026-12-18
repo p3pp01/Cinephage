@@ -22,7 +22,7 @@ import {
 } from '#lib/server/db/schema.js';
 import { eq, and, lte, gte, inArray, isNotNull } from 'drizzle-orm';
 import { getIndexerManager } from '#lib/server/indexers/IndexerManager.js';
-import { getAbsoluteEpisodeNumber } from '#lib/server/library/absolute-episode.js';
+import { getAbsoluteEpisodeInfo } from '#lib/server/library/absolute-episode.js';
 import { getFeaturesByIndexerId, NO_INDEXER_FEATURES } from '#lib/server/indexers/features.js';
 import { AUTO_GRAB_MIN_SCORE } from '#lib/server/library/searchOnAdd/search-utils.js';
 import { summarizeRejections } from '#lib/server/downloads/rejection-summary.js';
@@ -2679,11 +2679,11 @@ export class MonitoringSearchService {
 				imdbId: seriesData.imdbId ?? undefined,
 				season: episode.seasonNumber,
 				episode: episode.episodeNumber,
-				absoluteEpisode: await getAbsoluteEpisodeNumber(
+				...(await getAbsoluteEpisodeInfo(
 					seriesData.id,
 					episode.seasonNumber,
 					episode.episodeNumber
-				),
+				)),
 				searchTitles,
 				isAnime: seriesData.seriesType === 'anime' ? true : undefined,
 				isAdult: globalIncludeAdult && (seriesData.adult ?? false) ? true : undefined
@@ -3389,11 +3389,11 @@ export class MonitoringSearchService {
 				imdbId: seriesData.imdbId ?? undefined,
 				season: episode.seasonNumber,
 				episode: episode.episodeNumber,
-				absoluteEpisode: await getAbsoluteEpisodeNumber(
+				...(await getAbsoluteEpisodeInfo(
 					seriesData.id,
 					episode.seasonNumber,
 					episode.episodeNumber
-				),
+				)),
 				searchTitles,
 				isAnime: seriesData.seriesType === 'anime' ? true : undefined,
 				isAdult: globalIncludeAdult && (seriesData.adult ?? false) ? true : undefined

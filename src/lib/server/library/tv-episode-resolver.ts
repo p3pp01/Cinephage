@@ -305,6 +305,27 @@ const NEARBY_TITLE_MIN_WINDOW = 20;
 const NEARBY_TITLE_WINDOW_RATIO = 0.15;
 
 /**
+ * The search-side twin of matchAbsoluteByCumulativeOrder: whether a release
+ * numbered `releaseAbsolute` can be the episode at counted position
+ * `libraryPosition`. Only with title evidence, and only within the same window
+ * the import allows for renumbered runs - a release the import could never
+ * place is not worth downloading.
+ */
+export function releaseNamesCountedAbsoluteEpisode(
+	releaseAbsolute: number,
+	libraryPosition: number,
+	releaseTitles: readonly string[],
+	episodeTitle: string | null | undefined
+): boolean {
+	const window = Math.max(
+		NEARBY_TITLE_MIN_WINDOW,
+		Math.round(releaseAbsolute * NEARBY_TITLE_WINDOW_RATIO)
+	);
+	if (Math.abs(releaseAbsolute - libraryPosition) > window) return false;
+	return fileNamesEpisode(releaseTitles, episodeTitle);
+}
+
+/**
  * Whether a file's title candidates name this episode. Short titles ("Dog")
  * occur in ordinary file names by accident; six characters is enough to be
  * evidence without excluding real one-word titles ("Grilled", "Reunion").

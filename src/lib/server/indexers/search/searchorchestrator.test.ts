@@ -1466,6 +1466,45 @@ describe('SearchOrchestrator.filterBySeasonEpisode', () => {
 		expect(filtered.map((r) => r.guid)).toEqual(['wave-26']);
 	});
 
+	describe('counted anime absolute numbers (no stored number, several seasons)', () => {
+		const releases = () => [
+			createRelease({ guid: 'bare', title: 'Detective Conan - 148 [WAVE][E3CD4D91].mkv' }),
+			createRelease({
+				guid: 'titled',
+				title: 'Detective Conan - 148 - Fermate quel tram! [ITA][1080p].mkv'
+			})
+		];
+		const criteria = (overrides: Partial<TvSearchCriteria> = {}) =>
+			createTvCriteria({
+				searchSource: 'automatic',
+				isAnime: true,
+				season: 6,
+				episode: 14,
+				absoluteEpisode: 148,
+				absoluteEpisodeDerived: true,
+				episodeTitle: 'Fermate quel tram!',
+				...overrides
+			});
+		const run = (c: TvSearchCriteria) => {
+			const list = releases();
+			return privateApi(orchestrator)
+				.filterBySeasonEpisode(list, c, { featuresByIndexer: featuresFor(list) })
+				.map((r) => r.guid);
+		};
+
+		it('automatic search takes only a release that also names the episode', () => {
+			expect(run(criteria())).toEqual(['titled']);
+		});
+
+		it('a stored or single-season number still matches on the number alone', () => {
+			expect(run(criteria({ absoluteEpisodeDerived: undefined }))).toEqual(['bare', 'titled']);
+		});
+
+		it('interactive search still lists both, the user decides', () => {
+			expect(run(criteria({ searchSource: 'interactive' }))).toEqual(['bare', 'titled']);
+		});
+	});
+
 	it('keeps unparsed anime packs as a fallback but drops unparsed single video files', () => {
 		const releases = [
 			createRelease({ guid: 'pack', title: '[Group] Detective Conan [01-08 END] 1080p' }),

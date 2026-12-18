@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/server/db/index.js', () => ({ db: {} }));
 
-const { computeAbsoluteEpisodeNumber } = await import('./absolute-episode');
+const { computeAbsoluteEpisodeNumber, isAbsoluteEpisodeNumberKnown } =
+	await import('./absolute-episode');
 
 /** Regular seasons with the given episode counts, no stored absolute numbers. */
 function seasons(...counts: number[]) {
@@ -43,5 +44,31 @@ describe('computeAbsoluteEpisodeNumber', () => {
 	it('is undefined for specials and episodes not in the list', () => {
 		expect(computeAbsoluteEpisodeNumber(seasons(5), 0, 1)).toBeUndefined();
 		expect(computeAbsoluteEpisodeNumber(seasons(5), 2, 1)).toBeUndefined();
+	});
+});
+
+describe('isAbsoluteEpisodeNumberKnown', () => {
+	it('is false for a counted number across several seasons (Detective Conan S06E14)', () => {
+		expect(isAbsoluteEpisodeNumberKnown(seasons(28, 26, 28, 24, 28, 28), 6, 14)).toBe(false);
+	});
+
+	it('is true when the episode stores its absolute number', () => {
+		const rows = seasons(28, 28).map((ep) =>
+			ep.seasonNumber === 2 && ep.episodeNumber === 3 ? { ...ep, absoluteEpisodeNumber: 31 } : ep
+		);
+		expect(isAbsoluteEpisodeNumberKnown(rows, 2, 3)).toBe(true);
+		expect(isAbsoluteEpisodeNumberKnown(rows, 2, 4)).toBe(false);
+	});
+
+	it('is true for a single regular season, specials aside', () => {
+		const rows = [
+			{ seasonNumber: 0, episodeNumber: 1, absoluteEpisodeNumber: null },
+			...seasons(12)
+		];
+		expect(isAbsoluteEpisodeNumberKnown(rows, 1, 7)).toBe(true);
+	});
+
+	it('is false for an episode not in the list', () => {
+		expect(isAbsoluteEpisodeNumberKnown(seasons(12), 2, 1)).toBe(false);
 	});
 });
