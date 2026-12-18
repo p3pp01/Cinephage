@@ -381,6 +381,27 @@ describe('QBittorrentClient swarm signals', () => {
 		expect(d.status).toBe('stalled');
 	});
 
+	it('treats a finished torrent waiting for a seeding slot as seeding, not queued', async () => {
+		stubInfo([{ ...base, progress: 1, state: 'queuedUP', num_seeds: 0, num_leechs: 0 }]);
+		const [d] = await new QBittorrentClient({
+			host: 'localhost',
+			port: 8080,
+			useSsl: false
+		}).getDownloads();
+		expect(d.status).toBe('seeding');
+		expect(d.progress).toBe(1);
+	});
+
+	it('keeps a torrent waiting for a download slot as queued', async () => {
+		stubInfo([{ ...base, state: 'queuedDL', num_seeds: 0, num_leechs: 0 }]);
+		const [d] = await new QBittorrentClient({
+			host: 'localhost',
+			port: 8080,
+			useSsl: false
+		}).getDownloads();
+		expect(d.status).toBe('queued');
+	});
+
 	it('leaves signals undefined when an older qBittorrent does not send them', async () => {
 		stubInfo([{ ...base, state: 'downloading', num_seeds: 3, num_leechs: 1 }]);
 		const [d] = await new QBittorrentClient({
