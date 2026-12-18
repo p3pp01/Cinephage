@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { X, ChevronRight } from '@lucide/svelte';
+	import * as m from '#lib/paraglide/messages.js';
 	import { severityBadgeClass, insightTypeLabel, dismissInsight, formatBytes } from './utils.js';
 	import type { Insight } from './utils.js';
 
@@ -41,7 +42,7 @@
 				</span>
 				{#if insight.reclaimableBytes}
 					<span class="text-xs text-base-content/50">
-						{formatBytes(insight.reclaimableBytes)} reclaimable
+						{m.storage_common_reclaimable({ size: formatBytes(insight.reclaimableBytes) })}
 					</span>
 				{/if}
 			</div>
@@ -56,7 +57,7 @@
 				class="btn btn-ghost btn-xs"
 				onclick={handleDismiss}
 				disabled={dismissing}
-				title="Dismiss"
+				title={m.storage_common_dismiss()}
 			>
 				{#if dismissing}
 					<span class="loading loading-sm loading-spinner"></span>

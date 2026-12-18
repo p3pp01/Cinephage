@@ -30,6 +30,7 @@
 	import StorageTile from './StorageTile.svelte';
 	import RankedList, { type RankedListItem } from './RankedList.svelte';
 	import { BreakdownBar } from '#lib/components/ui/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	type BreakdownItem = { label: string; count: number };
 
@@ -120,13 +121,17 @@
 	);
 	const healthLabel = $derived(
 		criticalCount > 0
-			? `${criticalCount} critical`
+			? m.storage_dashboard_criticalCount({ count: criticalCount })
 			: warningCount > 0
-				? `${warningCount} warning${warningCount === 1 ? '' : 's'}`
-				: 'Healthy'
+				? warningCount === 1
+					? m.storage_dashboard_warningsOne()
+					: m.storage_dashboard_warningsMany({ count: warningCount })
+				: m.status_healthy()
 	);
 	const priorityInsights = $derived(insights.slice(0, 3));
-	const PRIORITY_LABELS = ['Highest priority', 'Next priority', 'Next priority'];
+	function priorityLabel(index: number): string {
+		return index === 0 ? m.storage_dashboard_highestPriority() : m.storage_dashboard_nextPriority();
+	}
 
 	function severityDot(sev: string): string {
 		return sev === 'critical' ? 'bg-error' : sev === 'warning' ? 'bg-warning' : 'bg-info';
@@ -146,19 +151,19 @@
 		(
 			[
 				{
-					label: 'Movies',
+					label: m.common_movies(),
 					value: storage.moviesUsedBytes,
 					colorClass: 'bg-primary',
 					href: mediaHref({ type: 'movie' })
 				},
 				{
-					label: 'TV',
+					label: m.settings_general_tv(),
 					value: storage.tvUsedBytes,
 					colorClass: 'bg-secondary',
 					href: mediaHref({ type: 'tv' })
 				},
 				{
-					label: 'Subtitles',
+					label: m.settings_general_subtitlesLabel(),
 					value: storage.subtitlesUsedBytes,
 					colorClass: 'bg-accent',
 					href: null
@@ -198,40 +203,49 @@
 	const chartSections = $derived(
 		[
 			{
-				title: 'Storage by Type',
+				title: m.storage_dashboard_storageByType(),
 				segments: storageTypeSegments,
 				totalLabel: formatBytes(storage.totalUsedBytes),
 				formatValues: true
 			},
 			{
-				title: 'Storage by Library',
+				title: m.storage_dashboard_storageByLibrary(),
 				segments: libraryStorageSegments,
-				totalLabel: `${formatBytes(storage.totalUsedBytes)} · ${libraryCount} libraries`,
+				totalLabel:
+					libraryCount === 1
+						? m.storage_dashboard_librariesTotalOne({ size: formatBytes(storage.totalUsedBytes) })
+						: m.storage_dashboard_librariesTotalMany({
+								size: formatBytes(storage.totalUsedBytes),
+								count: libraryCount
+							}),
 				formatValues: true
 			},
 			{
-				title: 'Resolution',
+				title: m.search_labelResolution(),
 				segments: resolutionSegments,
 				// Segments count movie and episode files, so the total does too.
-				totalLabel: `${resolutionFileCount} file${resolutionFileCount === 1 ? '' : 's'}`,
+				totalLabel:
+					resolutionFileCount === 1
+						? m.storage_dashboard_filesOne()
+						: m.storage_dashboard_filesMany({ count: resolutionFileCount }),
 				formatValues: false
 			},
 			{
-				title: 'Video Codec',
+				title: m.search_labelCodec(),
 				segments: codecSegments,
-				totalLabel: `${codecSegments.length} codecs`,
+				totalLabel: m.storage_dashboard_codecs({ count: codecSegments.length }),
 				formatValues: false
 			},
 			{
 				title: 'HDR / SDR',
 				segments: hdrSegments,
-				totalLabel: `${hdrSegments.length} formats`,
+				totalLabel: m.storage_dashboard_formats({ count: hdrSegments.length }),
 				formatValues: false
 			},
 			{
-				title: 'Audio Codec',
+				title: m.search_labelAudioCodec(),
 				segments: audioSegments,
-				totalLabel: `${audioSegments.length} codecs`,
+				totalLabel: m.storage_dashboard_codecs({ count: audioSegments.length }),
 				formatValues: false
 			}
 		].filter((c) => c.segments.length > 0)
@@ -248,18 +262,37 @@
 
 	function playsLabel(count: number | undefined): string {
 		const n = count ?? 0;
-		return `${n} play${n === 1 ? '' : 's'}`;
+		return n === 1 ? m.storage_dashboard_playsOne() : m.storage_dashboard_playsMany({ count: n });
+	}
+
+	/** Scan / sync run status as shown in the status strip; unknown values pass through. */
+	function statusLabel(status: string): string {
+		switch (status) {
+			case 'running':
+				return m.storage_dashboard_statusRunning();
+			case 'completed':
+				return m.storage_dashboard_statusCompleted();
+			case 'failed':
+				return m.storage_dashboard_statusFailed();
+			case 'pending':
+				return m.storage_dashboard_statusPending();
+			default:
+				return status;
+		}
 	}
 
 	const lastScan = $derived(storage.health.lastScan);
 	const lastScanResult = $derived.by(() => {
 		if (!lastScan) return null;
-		if (lastScan.status === 'failed') return lastScan.errorMessage ?? 'failed';
-		if (lastScan.status !== 'completed') return lastScan.status;
-		const parts = [`${lastScan.filesScanned} files scanned`];
-		if (lastScan.filesAdded > 0) parts.push(`${lastScan.filesAdded} added`);
-		if (lastScan.filesRemoved > 0) parts.push(`${lastScan.filesRemoved} removed`);
-		if (lastScan.unmatchedFiles > 0) parts.push(`${lastScan.unmatchedFiles} unmatched`);
+		if (lastScan.status === 'failed') return lastScan.errorMessage ?? statusLabel('failed');
+		if (lastScan.status !== 'completed') return statusLabel(lastScan.status);
+		const parts = [m.storage_dashboard_filesScanned({ count: lastScan.filesScanned })];
+		if (lastScan.filesAdded > 0)
+			parts.push(m.storage_dashboard_filesAdded({ count: lastScan.filesAdded }));
+		if (lastScan.filesRemoved > 0)
+			parts.push(m.storage_dashboard_filesRemoved({ count: lastScan.filesRemoved }));
+		if (lastScan.unmatchedFiles > 0)
+			parts.push(m.storage_common_unmatched({ count: lastScan.unmatchedFiles }));
 		return parts.join(' · ');
 	});
 </script>
@@ -284,24 +317,24 @@ result and timestamp (one line per media server). -->
 <div class="divide-y divide-base-300 rounded-lg border border-base-300 bg-base-100 text-sm">
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
 		<span class="inline-block h-2 w-2 shrink-0 rounded-full {getScanTone(lastScan?.status)}"></span>
-		<span class="font-medium text-base-content/80">Library scan</span>
+		<span class="font-medium text-base-content/80">{m.storage_dashboard_libraryScan()}</span>
 		{#if lastScan}
 			<span class="min-w-0 truncate text-base-content/60">{lastScanResult}</span>
 			<span class="ml-auto shrink-0 text-xs text-base-content/50">
 				{formatTimestamp(lastScan.completedAt ?? lastScan.startedAt)}
 			</span>
 		{:else}
-			<span class="text-base-content/50">No scan history</span>
+			<span class="text-base-content/50">{m.settings_general_noScanHistory()}</span>
 		{/if}
 	</div>
 	{#if serverStatuses.length === 0}
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
 			<span class="inline-block h-2 w-2 shrink-0 rounded-full bg-base-content/20"></span>
-			<span class="font-medium text-base-content/80">Media-server stats sync</span>
+			<span class="font-medium text-base-content/80">{m.storage_dashboard_mediaServerSync()}</span>
 			<span class="text-base-content/50">
-				No media server -
+				{m.storage_dashboard_noMediaServerPrefix()}
 				<a href={resolvePath('/settings/integrations/media-browsers')} class="link">
-					connect one
+					{m.storage_dashboard_connectOne()}
 				</a>
 			</span>
 		</div>
@@ -315,15 +348,20 @@ result and timestamp (one line per media server). -->
 							? 'bg-error'
 							: 'bg-warning'}"
 				></span>
-				<span class="font-medium text-base-content/80">Media-server stats sync</span>
+				<span class="font-medium text-base-content/80">{m.storage_dashboard_mediaServerSync()}</span
+				>
 				<span class="inline-flex items-center gap-1.5 text-base-content/70">
 					<span class="badge badge-xs {getServerTypeBadgeClass(server.serverType)}"></span>
 					{server.serverName}
 				</span>
 				<span class="badge badge-xs {getSyncStatusColor(server.lastSyncStatus, server.lastSyncAt)}">
-					{server.lastSyncStatus ?? 'pending'}
+					{statusLabel(server.lastSyncStatus ?? 'pending')}
 				</span>
-				<span class="text-xs text-base-content/50">{server.itemCount} items</span>
+				<span class="text-xs text-base-content/50"
+					>{server.itemCount === 1
+						? m.status_media_itemsOne()
+						: m.status_media_itemsMany({ count: server.itemCount })}</span
+				>
 				<span class="ml-auto shrink-0 text-xs text-base-content/50">
 					{formatTimestamp(server.lastSyncAt)}
 				</span>
@@ -335,13 +373,15 @@ result and timestamp (one line per media server). -->
 <!-- PRIORITY INSIGHTS + HEALTH INSIGHTS -->
 <div class="mt-4 grid gap-3 lg:grid-cols-4">
 	<div class="min-w-0 lg:col-span-3">
-		<h3 class="mb-2 text-sm font-semibold text-base-content/70">Priority Insights</h3>
+		<h3 class="mb-2 text-sm font-semibold text-base-content/70">
+			{m.storage_dashboard_priorityInsights()}
+		</h3>
 		{#if priorityInsights.length === 0}
 			<div
 				class="flex items-center gap-2 rounded-lg border border-success/20 bg-success/5 p-3 text-sm text-base-content/60"
 			>
 				<CheckCircle class="h-4 w-4 shrink-0 text-success" />
-				<span>Everything looks healthy</span>
+				<span>{m.storage_dashboard_allHealthy()}</span>
 			</div>
 		{:else}
 			<!-- auto-fit: one or two insights share the row instead of each
@@ -354,7 +394,7 @@ result and timestamp (one line per media server). -->
 						class="card min-w-0 bg-base-200 p-3 text-left transition-colors hover:bg-base-300/70"
 					>
 						<span class="text-[11px] font-semibold tracking-wide text-base-content/40 uppercase">
-							{PRIORITY_LABELS[i]}
+							{priorityLabel(i)}
 						</span>
 						<span class="mt-1 flex items-center gap-2">
 							<span
@@ -374,7 +414,9 @@ result and timestamp (one line per media server). -->
 		{/if}
 	</div>
 	<div class="min-w-0">
-		<h3 class="mb-2 text-sm font-semibold text-base-content/70">Health Insights</h3>
+		<h3 class="mb-2 text-sm font-semibold text-base-content/70">
+			{m.storage_dashboard_healthInsights()}
+		</h3>
 		<a
 			href={`${baseUrl}/insights`}
 			class="card flex h-[calc(100%-1.75rem)] min-h-20 flex-col justify-center gap-1 bg-base-200 p-3 transition-colors hover:bg-base-300/70"
@@ -391,9 +433,13 @@ result and timestamp (one line per media server). -->
 			</span>
 			<span class="text-xs text-base-content/50">
 				{#if insights.length === 0}
-					No issues
+					{m.storage_dashboard_noIssues()}
 				{:else}
-					{criticalCount} critical &middot; {warningCount} warning &middot; {infoCount} info
+					{m.storage_dashboard_severityCounts({
+						critical: criticalCount,
+						warning: warningCount,
+						info: infoCount
+					})}
 				{/if}
 			</span>
 		</a>
@@ -403,14 +449,17 @@ result and timestamp (one line per media server). -->
 <!-- CAPACITY + USAGE -->
 <div class="card mt-4 bg-base-200">
 	<div class="flex items-center justify-between border-b border-base-300 px-4 py-3">
-		<h3 class="text-sm font-semibold text-base-content/70">Capacity + Usage</h3>
+		<h3 class="text-sm font-semibold text-base-content/70">
+			{m.storage_dashboard_capacityUsage()}
+		</h3>
 		<a href={`${baseUrl}/folders`} class="btn gap-1 btn-ghost btn-xs">
-			Manage folders <ChevronRight class="h-3 w-3" />
+			{m.storage_dashboard_manageFolders()}
+			<ChevronRight class="h-3 w-3" />
 		</a>
 	</div>
 	<div class="grid gap-4 p-4 sm:grid-cols-3">
 		<div class="min-w-0">
-			<div class="text-xs text-base-content/50">Used / total</div>
+			<div class="text-xs text-base-content/50">{m.storage_dashboard_usedTotal()}</div>
 			{#if totalCapacity > 0}
 				<div class="mt-0.5 text-lg font-bold">
 					{formatBytes(filesystemUsedBytes)}
@@ -423,44 +472,52 @@ result and timestamp (one line per media server). -->
 						class="h-full bg-primary"
 						style="width: {(Math.min(storage.totalUsedBytes, totalCapacity) / totalCapacity) *
 							100}%"
-						title={`Tracked media: ${formatBytes(storage.totalUsedBytes)}`}
+						title={m.storage_dashboard_trackedMediaTooltip({
+							size: formatBytes(storage.totalUsedBytes)
+						})}
 					></div>
 					<div
 						class="h-full bg-warning/60"
 						style="width: {(otherUsedBytes / totalCapacity) * 100}%"
-						title={`Other files: ${formatBytes(otherUsedBytes)}`}
+						title={m.storage_dashboard_otherFilesTooltip({ size: formatBytes(otherUsedBytes) })}
 					></div>
 				</div>
 				<div class="mt-1 flex flex-wrap gap-x-3 text-xs text-base-content/50">
 					<span class="inline-flex items-center gap-1">
-						<span class="inline-block h-2 w-2 rounded-full bg-primary"></span>Tracked media
+						<span class="inline-block h-2 w-2 rounded-full bg-primary"
+						></span>{m.storage_dashboard_trackedMedia()}
 					</span>
 					<span class="inline-flex items-center gap-1">
-						<span class="inline-block h-2 w-2 rounded-full bg-warning/60"></span>Other files
+						<span class="inline-block h-2 w-2 rounded-full bg-warning/60"
+						></span>{m.storage_dashboard_otherFiles()}
 					</span>
 				</div>
 			{:else}
-				<div class="mt-0.5 text-sm text-base-content/50">No disk data</div>
+				<div class="mt-0.5 text-sm text-base-content/50">{m.storage_dashboard_noDiskData()}</div>
 			{/if}
 		</div>
 		<div class="min-w-0">
-			<div class="text-xs text-base-content/50">Available space</div>
+			<div class="text-xs text-base-content/50">{m.storage_dashboard_availableSpace()}</div>
 			<div class="mt-0.5 text-lg font-bold">
 				{totalCapacity > 0 ? formatBytes(storage.capacity.freeBytes) : '-'}
 			</div>
 			<div class="text-xs text-base-content/50">
-				{filesystemCount} disk{filesystemCount === 1 ? '' : 's'} &middot; {folderCount} folder{folderCount ===
-				1
-					? ''
-					: 's'}
+				{filesystemCount === 1
+					? m.storage_dashboard_disksOne()
+					: m.storage_dashboard_disksMany({ count: filesystemCount })} &middot; {folderCount === 1
+					? m.storage_dashboard_foldersOne()
+					: m.storage_dashboard_foldersMany({ count: folderCount })}
 			</div>
 		</div>
 		<div class="min-w-0">
-			<div class="text-xs text-base-content/50">Tracked media</div>
+			<div class="text-xs text-base-content/50">{m.storage_dashboard_trackedMedia()}</div>
 			<div class="mt-0.5 text-lg font-bold">{formatBytes(storage.totalUsedBytes)}</div>
 			<div class="text-xs text-base-content/50">
-				{storage.movieCount} movie{storage.movieCount === 1 ? '' : 's'} &middot; {storage.seriesCount}
-				series
+				{storage.movieCount === 1
+					? m.storage_common_moviesOne()
+					: m.storage_common_moviesCount({ count: storage.movieCount })} &middot; {m.storage_common_seriesCount(
+					{ count: storage.seriesCount }
+				)}
 			</div>
 		</div>
 	</div>
@@ -475,7 +532,7 @@ result and timestamp (one line per media server). -->
 				<ChevronDown
 					class="h-3.5 w-3.5 transition-transform {foldersExpanded ? '' : '-rotate-90'}"
 				/>
-				Folder breakdown
+				{m.storage_dashboard_folderBreakdown()}
 			</button>
 			{#if foldersExpanded}
 				<div class="grid gap-3 px-4 pb-4 sm:grid-cols-2">
@@ -500,32 +557,49 @@ result and timestamp (one line per media server). -->
 									<div
 										class="h-full bg-primary"
 										style="width: {(tracked / total) * 100}%"
-										title={`Tracked media: ${formatBytes(folder.usedBytes)}`}
+										title={m.storage_dashboard_trackedMediaTooltip({
+											size: formatBytes(folder.usedBytes)
+										})}
 										role="img"
-										aria-label={`${folder.name}: ${formatBytes(folder.usedBytes)} tracked media of ${formatBytes(total)}`}
+										aria-label={m.storage_dashboard_folderTrackedAria({
+											name: folder.name,
+											used: formatBytes(folder.usedBytes),
+											total: formatBytes(total)
+										})}
 									></div>
 									<div
 										class="h-full bg-warning/60"
 										style="width: {(other / total) * 100}%"
-										title={`Other files: ${formatBytes(other)}`}
+										title={m.storage_dashboard_otherFilesTooltip({ size: formatBytes(other) })}
 										role="img"
-										aria-label={`${formatBytes(other)} used by other files`}
+										aria-label={m.storage_dashboard_otherFilesAria({ size: formatBytes(other) })}
 									></div>
 									<div
 										class="h-full bg-success/30"
 										style="width: {(free / total) * 100}%"
-										title={`Free: ${formatBytes(free)}`}
+										title={m.settings_general_freeDiskUsage({ free: formatBytes(free) })}
 										role="img"
-										aria-label={`${formatBytes(free)} free`}
+										aria-label={m.storage_common_sizeFree({ size: formatBytes(free) })}
 									></div>
 								</div>
 								<div class="mt-0.5 flex justify-between text-xs text-base-content/40">
-									<span>{formatBytes(folder.usedBytes)} tracked</span>
-									<span>{formatBytes(free)} free of {formatBytes(total)}</span>
+									<span
+										>{m.storage_dashboard_sizeTracked({
+											size: formatBytes(folder.usedBytes)
+										})}</span
+									>
+									<span
+										>{m.storage_dashboard_freeOfTotal({
+											free: formatBytes(free),
+											total: formatBytes(total)
+										})}</span
+									>
 								</div>
 							{:else}
 								<div class="flex h-2 items-center rounded-full bg-base-300/40">
-									<span class="w-full text-center text-xs text-base-content/30">No disk data</span>
+									<span class="w-full text-center text-xs text-base-content/30"
+										>{m.storage_dashboard_noDiskData()}</span
+									>
 								</div>
 							{/if}
 						</div>
@@ -541,25 +615,29 @@ result and timestamp (one line per media server). -->
 	<StorageTile
 		icon={LibraryIcon}
 		iconClass="bg-secondary/10 text-secondary"
-		label="Libraries"
+		label={m.nav_libraries()}
 		value={String(libraryCount)}
-		context={`${totalItems} item${totalItems === 1 ? '' : 's'} tracked`}
+		context={totalItems === 1
+			? m.storage_dashboard_itemsTrackedOne()
+			: m.storage_dashboard_itemsTrackedMany({ count: totalItems })}
 		href={`${baseUrl}/libraries`}
 	/>
 	<StorageTile
 		icon={BarChart3}
 		iconClass="bg-accent/10 text-accent"
-		label="Playback"
+		label={m.mediaExplorer_headerPlayback()}
 		value={mediaServerStats.totalPlays > 0
-			? `${mediaServerStats.totalPlays} total plays`
+			? m.storage_dashboard_totalPlays({ count: mediaServerStats.totalPlays })
 			: serverStatuses.length === 0
-				? 'No media server'
-				: 'No play data'}
+				? m.storage_dashboard_noMediaServer()
+				: m.storage_dashboard_noPlayData()}
 		context={mediaServerStats.uniqueItems > 0
-			? `${mediaServerStats.uniqueItems} items tracked`
+			? mediaServerStats.uniqueItems === 1
+				? m.storage_dashboard_itemsTrackedOne()
+				: m.storage_dashboard_itemsTrackedMany({ count: mediaServerStats.uniqueItems })
 			: belowCutoffCount > 0
-				? `${belowCutoffCount} below cutoff`
-				: 'No quality data'}
+				? m.storage_dashboard_belowCutoff({ count: belowCutoffCount })
+				: m.storage_dashboard_noQualityData()}
 		href={`${baseUrl}/media`}
 	/>
 </div>
@@ -592,19 +670,19 @@ result and timestamp (one line per media server). -->
 {#snippet noPlays()}
 	{#if serverStatuses.length === 0}
 		<div class="flex flex-col items-center gap-1 px-4 py-6 text-center">
-			<p class="text-sm text-base-content/60">No media server connected.</p>
+			<p class="text-sm text-base-content/60">{m.storage_dashboard_noMediaServerConnected()}</p>
 			<p class="text-xs text-base-content/40">
-				Play counts come from your media server - <a
-					href={resolvePath('/settings/integrations/media-browsers')}
-					class="link">connect and enable one</a
-				> to see your most played titles here.
+				{m.storage_dashboard_playCountsPrefix()}
+				<a href={resolvePath('/settings/integrations/media-browsers')} class="link"
+					>{m.storage_dashboard_playCountsLink()}</a
+				>{m.storage_dashboard_playCountsSuffix()}
 			</p>
 		</div>
 	{:else}
 		<div class="flex flex-col items-center gap-1 px-4 py-6 text-center">
-			<p class="text-sm text-base-content/60">No play data yet.</p>
+			<p class="text-sm text-base-content/60">{m.storage_dashboard_noPlayDataYet()}</p>
 			<p class="text-xs text-base-content/40">
-				This updates once your media server reports watch history.
+				{m.storage_dashboard_playDataHint()}
 			</p>
 		</div>
 	{/if}
@@ -612,7 +690,7 @@ result and timestamp (one line per media server). -->
 
 <div class="mt-4 grid gap-3 lg:grid-cols-3">
 	<RankedList
-		title="Most Played Movies"
+		title={m.storage_dashboard_mostPlayedMovies()}
 		icon={Film}
 		items={topMovies}
 		detail={(item) => playsLabel(item.playCount)}
@@ -621,7 +699,7 @@ result and timestamp (one line per media server). -->
 		empty={noPlays}
 	/>
 	<RankedList
-		title="Most Played TV Shows"
+		title={m.storage_dashboard_mostPlayedShows()}
 		icon={Tv}
 		iconClass="text-secondary"
 		items={topShows}
@@ -633,23 +711,28 @@ result and timestamp (one line per media server). -->
 	<div class="card min-w-0 bg-base-200">
 		<div class="flex items-center gap-2 border-b border-base-300 p-3">
 			<EighthNotes class="h-4 w-4 text-accent" />
-			<h3 class="text-sm font-semibold text-base-content/70">Music</h3>
+			<h3 class="text-sm font-semibold text-base-content/70">{m.nav_music()}</h3>
 			{#if mediaServerStats.music.tracks > 0}
 				<span class="ml-auto text-xs text-base-content/40">
-					{mediaServerStats.music.plays} plays · {mediaServerStats.music.tracks} tracks
+					{m.storage_dashboard_musicPlaysTracks({
+						plays: mediaServerStats.music.plays,
+						tracks: mediaServerStats.music.tracks
+					})}
 				</span>
 			{/if}
 		</div>
 		{#if mediaServerStats.music.tracks === 0}
-			<div class="px-4 py-6 text-center text-sm text-base-content/50">No music synced.</div>
+			<div class="px-4 py-6 text-center text-sm text-base-content/50">
+				{m.storage_dashboard_noMusicSynced()}
+			</div>
 		{:else}
 			<div class="space-y-3 p-3">
 				<div>
 					<p class="mb-1.5 text-[11px] font-semibold tracking-wide text-base-content/40 uppercase">
-						Top artists
+						{m.music_topArtists()}
 					</p>
 					{#if mediaServerStats.music.topArtists.length === 0}
-						<p class="text-xs text-base-content/40">No plays yet</p>
+						<p class="text-xs text-base-content/40">{m.storage_dashboard_noPlaysYet()}</p>
 					{:else}
 						{#each mediaServerStats.music.topArtists as artist (artist.name)}
 							<div class="flex items-center justify-between gap-2 py-0.5 text-sm">
@@ -661,17 +744,19 @@ result and timestamp (one line per media server). -->
 				</div>
 				<div>
 					<p class="mb-1.5 text-[11px] font-semibold tracking-wide text-base-content/40 uppercase">
-						Top albums
+						{m.music_topAlbums()}
 					</p>
 					{#if mediaServerStats.music.topAlbums.length === 0}
-						<p class="text-xs text-base-content/40">No plays yet</p>
+						<p class="text-xs text-base-content/40">{m.storage_dashboard_noPlaysYet()}</p>
 					{:else}
 						{#each mediaServerStats.music.topAlbums as album (`${album.artist}-${album.album}`)}
 							<div class="flex items-center justify-between gap-2 py-0.5 text-sm">
 								<div class="min-w-0">
 									<div class="truncate">{album.album}</div>
 									<div class="truncate text-[11px] text-base-content/40">
-										{album.artist ?? 'Unknown'} · {album.tracks} tracks
+										{album.artist ?? m.common_unknown()} · {m.storage_dashboard_tracksCount({
+											count: album.tracks
+										})}
 									</div>
 								</div>
 								<span class="shrink-0 text-xs text-base-content/50">{album.plays}</span>
@@ -681,7 +766,7 @@ result and timestamp (one line per media server). -->
 				</div>
 				{#if mediaServerStats.music.formatBreakdown.length > 0}
 					<div class="flex flex-wrap items-center gap-1.5 border-t border-base-300 pt-2">
-						<span class="text-[11px] text-base-content/40">Formats</span>
+						<span class="text-[11px] text-base-content/40">{m.music_tierFormats()}</span>
 						{#each mediaServerStats.music.formatBreakdown as format (format.label)}
 							<span class="badge badge-ghost badge-xs">{format.label} · {format.count}</span>
 						{/each}

@@ -56,18 +56,18 @@ export async function dismissInsight(insightId: string): Promise<boolean> {
  * Map an insight type to a human-readable category label.
  */
 export function insightTypeLabel(type: string): string {
-	const labels: Record<string, string> = {
-		'orphaned-files': 'Orphaned Files',
-		'missing-from-media-server': 'Sync Gap',
-		'untracked-by-cinephage': 'Untracked',
-		unplayed: 'Unplayed',
-		'duplicate-items': 'Duplicates',
-		'filename-duplicates': 'Filename Dupes',
-		'quality-below-cutoff': 'Quality',
-		'broken-paths': 'Broken Paths',
-		'health-issues': 'Health'
+	const labels: Record<string, () => string> = {
+		'orphaned-files': m.storage_insightType_orphanedFiles,
+		'missing-from-media-server': m.storage_insightType_syncGap,
+		'untracked-by-cinephage': m.storage_insightType_untracked,
+		unplayed: m.storage_insightType_unplayed,
+		'duplicate-items': m.storage_insightType_duplicates,
+		'filename-duplicates': m.storage_insightType_filenameDupes,
+		'quality-below-cutoff': m.common_quality,
+		'broken-paths': m.storage_insightType_brokenPaths,
+		'health-issues': m.storage_insightType_health
 	};
-	return labels[type] ?? type;
+	return labels[type]?.() ?? type;
 }
 
 /**
@@ -281,7 +281,7 @@ export function getStatusBadgeClass(enabled: boolean): string {
 }
 
 export function formatPercent(value: number | null | undefined): string {
-	if (value === null || value === undefined) return 'N/A';
+	if (value === null || value === undefined) return m.common_na();
 	return `${Math.round(value * 100)}%`;
 }
 
