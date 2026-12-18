@@ -11,6 +11,7 @@ import type { SearchForEpisodeParams, GrabResult } from './types.js';
 import type { AltTitleRefresher } from './alt-titles.js';
 import { preflightIndexerSearch, buildSearchCriteria, searchReleases } from './search-request.js';
 import { toGrabRelease } from './grab-release.js';
+import { summarizeIndexerOutcome } from '#lib/server/indexers/search/indexer-outcome.js';
 import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ module: 'SearchEpisode', logDomain: 'scans' });
@@ -121,7 +122,11 @@ export async function searchForEpisode(
 				},
 				'[SearchOnAdd] No suitable releases found for episode'
 			);
-			return { success: false, error: 'No suitable releases found', indexersQueried: 0 };
+			return {
+				success: false,
+				error: summarizeIndexerOutcome(searchResult).error ?? 'No suitable releases found',
+				indexersQueried: 0
+			};
 		}
 
 		const indexersQueried = new Set(searchResult.releases.map((r) => r.indexerId)).size;

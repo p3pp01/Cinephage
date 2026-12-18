@@ -20,6 +20,7 @@ import {
 } from '#lib/server/monitoring/specifications/index.js';
 import { scoreRelease } from '#lib/server/scoring/scorer.js';
 import { qualityFilter } from '#lib/server/quality/index.js';
+import { summarizeIndexerOutcome } from '#lib/server/indexers/search/indexer-outcome.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import { db } from '#lib/server/db/index.js';
 import { episodes } from '#lib/server/db/schema.js';
@@ -453,7 +454,10 @@ class CascadingSearchStrategy {
 			});
 
 			if (searchResult.releases.length === 0) {
-				return { grabbed: false, error: 'No releases found' };
+				return {
+					grabbed: false,
+					error: summarizeIndexerOutcome(searchResult).error ?? 'No releases found'
+				};
 			}
 
 			// Filter to only season packs
@@ -636,7 +640,11 @@ class CascadingSearchStrategy {
 			});
 
 			if (searchResult.releases.length === 0) {
-				return { found: false, grabbed: false, error: 'No releases found' };
+				return {
+					found: false,
+					grabbed: false,
+					error: summarizeIndexerOutcome(searchResult).error ?? 'No releases found'
+				};
 			}
 
 			// Find best non-blocklisted release

@@ -802,6 +802,80 @@ describe('MonitoringSearchService - episode-targeted season pack grabs', () => {
 	});
 });
 
+describe('MonitoringSearchService - indexer failures in the search outcome', () => {
+	let testable: TestableService;
+	const series = () =>
+		createSeries({ id: SERIES_ID, tmdbId: 1, tvdbId: 2, imdbId: null, scoringProfileId: null });
+
+	beforeEach(() => {
+		findManyEpisodesMock.mockReset().mockResolvedValue([{ id: 'ep-1', airDate: '2026-01-01' }]);
+		findManyDownloadQueueMock.mockReset().mockResolvedValue([]);
+		searchEnhancedMock.mockReset();
+		mockIsSatisfied.mockReset().mockResolvedValue({ accepted: true });
+		testable = asTestable(new MonitoringSearchService());
+	});
+
+	it('reports an error, not "no results", when every indexer failed', async () => {
+		searchEnhancedMock.mockResolvedValue({
+			releases: [],
+			rejections: [],
+			indexerResults: [
+				{ indexerId: 'a', indexerName: 'A', results: [], searchTimeMs: 1, error: 'HTTP 503' },
+				{ indexerId: 'b', indexerName: 'B', results: [], searchTimeMs: 1, error: 'Search timeout' }
+			]
+		});
+
+		const result = await testable.searchAndGrabEpisode(series(), createEpisode({ id: 'ep-1' }));
+
+		expect(result).toEqual(
+			expect.objectContaining({
+				searched: true,
+				releasesFound: 0,
+				grabbed: false,
+				error: 'All 2 indexers failed: A: HTTP 503; B: Search timeout',
+				indexersQueried: 2
+			})
+		);
+	});
+
+	it('reports an error when no indexer was available to search', async () => {
+		searchEnhancedMock.mockResolvedValue({
+			releases: [],
+			rejections: [],
+			indexerResults: [],
+			rejectedIndexers: [{ indexerId: 'a', indexerName: 'A', reason: 'backoff', message: '' }]
+		});
+
+		const result = await testable.searchAndGrabEpisode(series(), createEpisode({ id: 'ep-1' }));
+
+		expect(result).toEqual(
+			expect.objectContaining({
+				grabbed: false,
+				error: 'No indexer available: A (paused after repeated failures)'
+			})
+		);
+	});
+
+	it('keeps "no results" when only some indexers failed, with the failure noted', async () => {
+		searchEnhancedMock.mockResolvedValue({
+			releases: [],
+			rejections: [],
+			indexerResults: [
+				{ indexerId: 'a', indexerName: 'A', results: [], searchTimeMs: 1 },
+				{ indexerId: 'b', indexerName: 'B', results: [], searchTimeMs: 1, error: 'HTTP 503' }
+			]
+		});
+
+		const result = (await testable.searchAndGrabEpisode(
+			series(),
+			createEpisode({ id: 'ep-1' })
+		)) as { error?: string; notGrabbedReason?: string };
+
+		expect(result.error).toBeUndefined();
+		expect(result.notGrabbedReason).toBe('1 of 2 indexers failed: B: HTTP 503');
+	});
+});
+
 describe('MonitoringSearchService - null scoring profile upgrade context (issue #492)', () => {
 	let service: InstanceType<typeof MonitoringSearchService>;
 

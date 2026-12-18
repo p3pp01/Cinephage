@@ -16,6 +16,7 @@ import { toGrabRelease } from './grab-release.js';
 import { summarizeRejections } from '#lib/server/downloads/rejection-summary.js';
 import type { AltTitleRefresher } from './alt-titles.js';
 import type { SearchForMovieParams, GrabResult } from './types.js';
+import { summarizeIndexerOutcome } from '#lib/server/indexers/search/indexer-outcome.js';
 import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ module: 'SearchMovie', logDomain: 'scans' });
@@ -146,8 +147,16 @@ export async function searchForMovie(
 
 		if (searchResult.releases.length === 0) {
 			logger.info({ movieId, title }, '[SearchOnAdd] No suitable releases found for movie');
-			onProgress?.('complete', 'No suitable releases found', { current: 100, total: 100 });
-			return { success: false, error: 'No suitable releases found', indexersQueried: 0 };
+			const indexerError = summarizeIndexerOutcome(searchResult).error;
+			onProgress?.('complete', indexerError ?? 'No suitable releases found', {
+				current: 100,
+				total: 100
+			});
+			return {
+				success: false,
+				error: indexerError ?? 'No suitable releases found',
+				indexersQueried: 0
+			};
 		}
 
 		const indexersQueried = new Set(searchResult.releases.map((r) => r.indexerId)).size;

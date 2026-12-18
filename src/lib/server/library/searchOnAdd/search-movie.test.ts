@@ -110,6 +110,51 @@ describe('searchForMovie (single-quality)', () => {
 		expect(result.releaseName).toContain('1080p');
 	});
 
+	it('reports an indexer outage instead of "no suitable releases"', async () => {
+		mocks.searchEnhanced.mockResolvedValue({
+			releases: [],
+			rejectedCount: 0,
+			indexerResults: [
+				{
+					indexerId: 'idx-1',
+					indexerName: 'Prowlarr',
+					results: [],
+					searchTimeMs: 1,
+					error: 'HTTP 502'
+				}
+			]
+		});
+
+		const result = await searchForMovie(
+			{ movieId: 'movie-1', tmdbId: 673, title: 'Harry Potter and the Prisoner of Azkaban' },
+			altTitles as never
+		);
+
+		expect(result).toEqual(
+			expect.objectContaining({
+				success: false,
+				error: 'The only indexer failed: Prowlarr: HTTP 502'
+			})
+		);
+	});
+
+	it('still reports "no suitable releases" when the indexers answered', async () => {
+		mocks.searchEnhanced.mockResolvedValue({
+			releases: [],
+			rejectedCount: 0,
+			indexerResults: [
+				{ indexerId: 'idx-1', indexerName: 'Prowlarr', results: [], searchTimeMs: 1 }
+			]
+		});
+
+		const result = await searchForMovie(
+			{ movieId: 'movie-1', tmdbId: 673, title: 'Harry Potter and the Prisoner of Azkaban' },
+			altTitles as never
+		);
+
+		expect(result.error).toBe('No suitable releases found');
+	});
+
 	it('reports an aggregate reason when every candidate is refused', async () => {
 		mocks.searchEnhanced.mockResolvedValue({
 			releases: [

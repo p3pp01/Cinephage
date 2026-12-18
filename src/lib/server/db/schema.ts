@@ -2054,7 +2054,7 @@ export const monitoringHistory = sqliteTable(
 			onDelete: 'cascade'
 		}),
 		// Task type that triggered this action
-		taskType: text('task_type').notNull(), // 'missing', 'upgrade', 'new_episode', 'cutoff_unmet'
+		taskType: text('task_type').notNull(), // 'missing', 'upgrade', 'new_episode', 'cutoff_unmet', 'manual', 'on_add'
 
 		// Linked media (at least one should be set)
 		movieId: text('movie_id').references(() => movies.id, { onDelete: 'cascade' }),

@@ -25,6 +25,7 @@ import { getIndexerManager } from '#lib/server/indexers/IndexerManager.js';
 import { getFeaturesByIndexerId, NO_INDEXER_FEATURES } from '#lib/server/indexers/features.js';
 import { AUTO_GRAB_MIN_SCORE } from '#lib/server/library/searchOnAdd/search-utils.js';
 import { summarizeRejections } from '#lib/server/downloads/rejection-summary.js';
+import { summarizeIndexerOutcome } from '#lib/server/indexers/search/indexer-outcome.js';
 import {
 	countAiredSeasonEpisodes,
 	getAiredSeasonEpisodeIds,
@@ -853,7 +854,11 @@ export class MonitoringSearchService {
 				}
 			});
 
-			if (searchResult.releases.length === 0) continue;
+			if (searchResult.releases.length === 0) {
+				const failed = this.indexerFailureResult(movie, searchResult);
+				if (failed) results.push(failed);
+				continue;
+			}
 
 			const indexersQueried = searchResult.indexerResults?.length ?? 0;
 			const blocklistSpec = new ReleaseBlocklistSpecification({ movieId: movie.id });
@@ -956,7 +961,11 @@ export class MonitoringSearchService {
 			}
 		});
 
-		if (searchResult.releases.length === 0) return results;
+		if (searchResult.releases.length === 0) {
+			const failed = this.indexerFailureResult(movie, searchResult);
+			if (failed) results.push(failed);
+			return results;
+		}
 
 		const indexersQueried = searchResult.indexerResults?.length ?? 0;
 		const blocklistSpec = new ReleaseBlocklistSpecification({ movieId: movie.id });
@@ -2272,7 +2281,8 @@ export class MonitoringSearchService {
 					searched: true,
 					releasesFound: 0,
 					grabbed: false,
-					indexersQueried: searchResult.indexerResults?.length ?? 0
+					indexersQueried: searchResult.indexerResults?.length ?? 0,
+					...this.indexerOutcomeFields(searchResult)
 				};
 				const detail: UpgradeDecisionDetail | undefined = dryRun
 					? {
@@ -2659,7 +2669,8 @@ export class MonitoringSearchService {
 					searched: true,
 					releasesFound: 0,
 					grabbed: false,
-					indexersQueried: searchResult.indexerResults?.length ?? 0
+					indexersQueried: searchResult.indexerResults?.length ?? 0,
+					...this.indexerOutcomeFields(searchResult)
 				};
 				const detail: UpgradeDecisionDetail | undefined = dryRun
 					? {
@@ -3166,7 +3177,8 @@ export class MonitoringSearchService {
 					searched: true,
 					releasesFound: 0,
 					grabbed: false,
-					indexersQueried: searchResult.indexerResults?.length ?? 0
+					indexersQueried: searchResult.indexerResults?.length ?? 0,
+					...this.indexerOutcomeFields(searchResult)
 				};
 			}
 
@@ -3356,7 +3368,8 @@ export class MonitoringSearchService {
 					searched: true,
 					releasesFound: 0,
 					grabbed: false,
-					indexersQueried: searchResult.indexerResults?.length ?? 0
+					indexersQueried: searchResult.indexerResults?.length ?? 0,
+					...this.indexerOutcomeFields(searchResult)
 				};
 			}
 
@@ -3541,6 +3554,44 @@ export class MonitoringSearchService {
 		} catch {
 			return false;
 		}
+	}
+
+	/**
+	 * History fields for a search that came back empty: `error` when no indexer
+	 * answered (an outage, not "nothing released yet"), `notGrabbedReason` when
+	 * only some failed, so the result may be incomplete.
+	 */
+	private indexerOutcomeFields(
+		searchResult: Parameters<typeof summarizeIndexerOutcome>[0]
+	): Pick<ItemSearchResult, 'error' | 'notGrabbedReason'> {
+		const outcome = summarizeIndexerOutcome(searchResult);
+		const fields: Pick<ItemSearchResult, 'error' | 'notGrabbedReason'> = {};
+		if (outcome.error) fields.error = outcome.error;
+		if (outcome.partialFailure) fields.notGrabbedReason = outcome.partialFailure;
+		return fields;
+	}
+
+	/**
+	 * The multi-quality bucket searches record nothing when a search is empty.
+	 * An empty search because every indexer failed still needs a row, or the
+	 * outage stays invisible.
+	 */
+	private indexerFailureResult(
+		movie: { id: string; title: string },
+		searchResult: Parameters<typeof summarizeIndexerOutcome>[0]
+	): ItemSearchResult | null {
+		const { error } = summarizeIndexerOutcome(searchResult);
+		if (!error) return null;
+		return {
+			itemId: movie.id,
+			itemType: 'movie',
+			title: movie.title,
+			searched: true,
+			releasesFound: 0,
+			grabbed: false,
+			error,
+			indexersQueried: searchResult.indexerResults?.length ?? 0
+		};
 	}
 
 	/**

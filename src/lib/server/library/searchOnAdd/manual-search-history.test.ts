@@ -91,6 +91,26 @@ describe('recordManualSearchAttempt', () => {
 		expect(row.status).toBe('error');
 	});
 
+	it('tags an on-add search and can leave the cooldown alone', async () => {
+		const movieId = randomUUID();
+		await testDb.db
+			.insert(movies)
+			.values({ id: movieId, tmdbId: 4, title: 'Added Movie', path: `/movies/${movieId}` });
+
+		await recordManualSearchAttempt(
+			{ movieId },
+			{ success: false, error: 'No automatic indexers available' },
+			'on_add',
+			{ stampLastSearch: false }
+		);
+
+		const [row] = await testDb.db.select().from(monitoringHistory);
+		expect(row.taskType).toBe('on_add');
+		expect(row.status).toBe('error');
+		const [movie] = await testDb.db.select().from(movies).where(eq(movies.id, movieId));
+		expect(movie.lastSearchTime).toBeNull();
+	});
+
 	it('logs a season-pack grab against seasonNumber, not an episodeId', async () => {
 		const seriesId = randomUUID();
 		await testDb.db
