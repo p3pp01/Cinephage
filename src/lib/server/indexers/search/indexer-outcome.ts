@@ -40,7 +40,7 @@ function listNames(parts: string[]): string {
 
 const UNAVAILABLE_LABEL: Partial<Record<RejectedIndexer['reason'], string>> = {
 	disabled: 'disabled',
-	backoff: 'paused after repeated failures'
+	backoff: 'temporarily paused'
 };
 
 export function summarizeIndexerOutcome(result: SearchOutcomeInput): IndexerOutcome {
@@ -72,4 +72,16 @@ export function summarizeIndexerOutcome(result: SearchOutcomeInput): IndexerOutc
 	return {
 		partialFailure: `${failed.length} of ${answered.length} indexers failed: ${details}`
 	};
+}
+
+const OUTAGE_PATTERN =
+	/^(No indexer available: |No enabled indexer can run this search$|The only indexer failed: |All \d+ indexers failed: )/;
+
+/**
+ * Whether an error is one summarizeIndexerOutcome reported, i.e. the search
+ * never really reached an indexer. Such an attempt must not count as a search
+ * for the item's cooldown: it should be retried once the indexers recover.
+ */
+export function isIndexerOutageMessage(message: string | null | undefined): boolean {
+	return !!message && OUTAGE_PATTERN.test(message);
 }

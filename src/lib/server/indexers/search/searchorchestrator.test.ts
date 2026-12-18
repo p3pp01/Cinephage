@@ -172,6 +172,7 @@ type OrchestratorPrivateApi = {
 		recordSuccess: (...args: unknown[]) => Promise<void>;
 		recordFailure: (...args: unknown[]) => Promise<void>;
 		recordQuotaExceeded: (...args: unknown[]) => Promise<void>;
+		recordRateLimited?: (...args: unknown[]) => Promise<void>;
 		getStatusSync: (...args: unknown[]) => { priority: number };
 	};
 };
@@ -2618,6 +2619,35 @@ describe('SearchOrchestrator.searchIndexer - quota-exceeded detection', () => {
 		);
 		expect(recordFailure).not.toHaveBeenCalled();
 		expect(result.error).toContain('Daily API request limit');
+	});
+
+	it('pauses a rate-limited indexer briefly instead of disabling it for the day', async () => {
+		const orchestrator = new SearchOrchestrator();
+		const api = privateApi(orchestrator);
+
+		const recordQuotaExceeded = vi.fn().mockResolvedValue(undefined);
+		const recordRateLimited = vi.fn().mockResolvedValue(undefined);
+		const recordFailure = vi.fn().mockResolvedValue(undefined);
+		api.statusTracker = {
+			recordSuccess: vi.fn().mockResolvedValue(undefined),
+			recordFailure,
+			recordQuotaExceeded,
+			recordRateLimited,
+			getStatusSync: vi.fn().mockReturnValue({ priority: 25 })
+		};
+
+		const indexer = buildIndexer({
+			search: async () => {
+				throw new Error('HTTP 429: Too Many Requests');
+			}
+		});
+
+		const result = await api.searchIndexer(indexer, createTvCriteria({ query: 'x' }), 5000, false);
+
+		expect(recordRateLimited).toHaveBeenCalledWith('test-indexer', 'HTTP 429: Too Many Requests');
+		expect(recordQuotaExceeded).not.toHaveBeenCalled();
+		expect(recordFailure).not.toHaveBeenCalled();
+		expect(result.error).toBe('HTTP 429: Too Many Requests');
 	});
 
 	it('still uses the generic failure path for ordinary errors', async () => {

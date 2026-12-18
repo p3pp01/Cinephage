@@ -26,7 +26,10 @@ import { getAbsoluteEpisodeNumber } from '#lib/server/library/absolute-episode.j
 import { getFeaturesByIndexerId, NO_INDEXER_FEATURES } from '#lib/server/indexers/features.js';
 import { AUTO_GRAB_MIN_SCORE } from '#lib/server/library/searchOnAdd/search-utils.js';
 import { summarizeRejections } from '#lib/server/downloads/rejection-summary.js';
-import { summarizeIndexerOutcome } from '#lib/server/indexers/search/indexer-outcome.js';
+import {
+	isIndexerOutageMessage,
+	summarizeIndexerOutcome
+} from '#lib/server/indexers/search/indexer-outcome.js';
 import {
 	countAiredSeasonEpisodes,
 	getAiredSeasonEpisodeIds,
@@ -745,6 +748,12 @@ export class MonitoringSearchService {
 
 				// Search and grab
 				const searchResult = await this.searchAndGrabMovie(movie);
+				await this.restoreCooldownAfterOutage(
+					'movie',
+					movie.id,
+					movie.lastSearchTime,
+					searchResult
+				);
 				results.push(searchResult);
 
 				// Rate limiting - small delay between searches
@@ -857,7 +866,10 @@ export class MonitoringSearchService {
 
 			if (searchResult.releases.length === 0) {
 				const failed = this.indexerFailureResult(movie, searchResult);
-				if (failed) results.push(failed);
+				if (failed) {
+					await this.restoreCooldownAfterOutage('movie', movie.id, movie.lastSearchTime, failed);
+					results.push(failed);
+				}
 				continue;
 			}
 
@@ -1473,6 +1485,12 @@ export class MonitoringSearchService {
 			// Note: searchAndGrabEpisode now includes packs in results due to filterBySeasonEpisode change
 			// Pack bonus scoring will naturally prioritize packs if they're of similar quality
 			const searchResult = await this.searchAndGrabEpisode(seriesData, episode);
+			await this.restoreCooldownAfterOutage(
+				'episode',
+				episode.id,
+				episode.lastSearchTime,
+				searchResult
+			);
 
 			// If we grabbed a pack, mark all episodes in that season as handled.
 			// Episode pointers intentionally look like packs in title shape, but only grab one episode.
@@ -2030,6 +2048,14 @@ export class MonitoringSearchService {
 					existingFile,
 					dryRun
 				);
+				if (!dryRun) {
+					await this.restoreCooldownAfterOutage(
+						'movie',
+						movie.id,
+						movie.lastSearchTime,
+						searchResult
+					);
+				}
 				results.push(searchResult);
 				if (detail) {
 					details.push(detail);
@@ -2190,6 +2216,14 @@ export class MonitoringSearchService {
 					existingFile,
 					dryRun
 				);
+				if (!dryRun) {
+					await this.restoreCooldownAfterOutage(
+						'episode',
+						episode.id,
+						episode.lastSearchTime,
+						searchResult
+					);
+				}
 				results.push(searchResult);
 				if (detail) {
 					details.push(detail);
@@ -3100,6 +3134,12 @@ export class MonitoringSearchService {
 
 				// Search and grab
 				const searchResult = await this.searchAndGrabEpisode(episode.series, episode);
+				await this.restoreCooldownAfterOutage(
+					'episode',
+					episode.id,
+					episode.lastSearchTime,
+					searchResult
+				);
 				results.push(searchResult);
 
 				// Rate limiting
@@ -3564,6 +3604,27 @@ export class MonitoringSearchService {
 			return hasLivingSeasonPacks && !hasPlainIndexers;
 		} catch {
 			return false;
+		}
+	}
+
+	/**
+	 * The cooldown is stamped before each search so a crash or overlapping run
+	 * can't search the same item twice. When the search then never reached an
+	 * indexer (all failed, none available), it was not a search: put the
+	 * previous stamp back so the item is retried as soon as the indexers
+	 * recover, instead of waiting out a full cooldown.
+	 */
+	private async restoreCooldownAfterOutage(
+		kind: 'movie' | 'episode',
+		id: string,
+		previous: string | null,
+		result: Pick<ItemSearchResult, 'error'>
+	): Promise<void> {
+		if (!isIndexerOutageMessage(result.error)) return;
+		if (kind === 'movie') {
+			await db.update(movies).set({ lastSearchTime: previous }).where(eq(movies.id, id));
+		} else {
+			await db.update(episodes).set({ lastSearchTime: previous }).where(eq(episodes.id, id));
 		}
 	}
 

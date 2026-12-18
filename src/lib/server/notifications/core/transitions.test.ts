@@ -64,6 +64,10 @@ describe('indexerHealthSignal', () => {
 		expect(indexerHealthSignal('disabled', 0, undefined)).toBe('neutral');
 	});
 
+	it('ignores a short rate-limit pause', () => {
+		expect(indexerHealthSignal('disabled', 0, 'rate_limited')).toBe('neutral');
+	});
+
 	it('recovers only with no failures left', () => {
 		expect(indexerHealthSignal('healthy', 1)).toBe('neutral');
 		expect(indexerHealthSignal('warning', 2)).toBe('neutral');

@@ -37,7 +37,7 @@ import {
 	type EpisodeFormatType
 } from './SearchFormatProvider';
 import { getPersistentStatusTracker, type PersistentStatusTracker } from '../status';
-import { isQuotaExceededMessage } from '../status/types';
+import { classifyIndexerLimit } from '../status/types';
 import { getRateLimitRegistry, type RateLimitRegistry } from '../ratelimit';
 import { getHostRateLimiter, type HostRateLimiter } from '../ratelimit/HostRateLimiter';
 import {
@@ -1215,11 +1215,16 @@ export class SearchOrchestrator {
 				'Indexer search failed'
 			);
 
-			// The indexer telling us outright that its API quota is exhausted is
-			// authoritative, not flaky - disable it until the quota is expected to
-			// reset rather than treating it like an ordinary transient failure.
-			if (isQuotaExceededMessage(message)) {
-				await this.statusTracker.recordQuotaExceeded(indexer.id, message);
+			// The indexer telling us outright that it is refusing requests is
+			// authoritative, not flaky: an exhausted quota disables it until the
+			// quota resets, going too fast pauses it for a few minutes.
+			const limit = classifyIndexerLimit(message);
+			if (limit) {
+				if (limit === 'quota') {
+					await this.statusTracker.recordQuotaExceeded(indexer.id, message);
+				} else {
+					await this.statusTracker.recordRateLimited(indexer.id, message);
+				}
 				return {
 					indexerId: indexer.id,
 					indexerName: indexer.name,

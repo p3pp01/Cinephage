@@ -6,7 +6,14 @@ import {
 	indexers as indexersTable,
 	indexerStatus as indexerStatusTable
 } from '#lib/server/db/schema.js';
-import { isQuotaExceededMessage, nextUtcMidnight, DEFAULT_STATUS_CONFIG } from './types.js';
+import {
+	isQuotaExceededMessage,
+	nextUtcMidnight,
+	classifyIndexerLimit,
+	quotaResetTime,
+	rateLimitBackoffMs,
+	DEFAULT_STATUS_CONFIG
+} from './types.js';
 
 const testDb: TestDatabase = createTestDb();
 
@@ -151,6 +158,107 @@ describe('PersistentStatusTracker.recordQuotaExceeded', () => {
 		expect(afterReset.disabledReason).toBeUndefined();
 		expect(afterReset.consecutiveFailures).toBe(0);
 		expect(afterReset.health).toBe('healthy');
+	});
+});
+
+describe('classifyIndexerLimit', () => {
+	it('tells an exhausted quota from a short rate limit', () => {
+		expect(classifyIndexerLimit('Daily API request limit of 10000 reached')).toBe('quota');
+		expect(classifyIndexerLimit('Request limit reached')).toBe('quota');
+		expect(classifyIndexerLimit('Hourly grab limit exceeded')).toBe('quota');
+		expect(classifyIndexerLimit('API quota used up')).toBe('quota');
+		expect(classifyIndexerLimit('Limit reached')).toBe('quota');
+
+		expect(classifyIndexerLimit('HTTP 429: Too Many Requests')).toBe('rate_limit');
+		expect(classifyIndexerLimit('HTTP 429: ')).toBe('rate_limit');
+		expect(classifyIndexerLimit('Rate limit exceeded, try again later')).toBe('rate_limit');
+		expect(classifyIndexerLimit('API rate-limited')).toBe('rate_limit');
+
+		expect(classifyIndexerLimit('Connection refused')).toBeNull();
+		expect(classifyIndexerLimit('HTTP 4290 nonsense')).toBeNull();
+	});
+
+	it('resets an hourly quota at the next hour and any other at the next UTC day', () => {
+		const from = new Date('2026-03-05T14:37:12.000Z');
+		expect(quotaResetTime('Hourly API limit reached', from).toISOString()).toBe(
+			'2026-03-05T15:00:00.000Z'
+		);
+		expect(quotaResetTime('Daily API request limit reached', from).toISOString()).toBe(
+			'2026-03-06T00:00:00.000Z'
+		);
+	});
+
+	it('backs off 1, 5, 15, 30 then 60 minutes', () => {
+		expect([1, 2, 3, 4, 5, 9].map((n) => rateLimitBackoffMs(n) / 60_000)).toEqual([
+			1, 5, 15, 30, 60, 60
+		]);
+	});
+});
+
+describe('PersistentStatusTracker.recordRateLimited', () => {
+	let tracker: InstanceType<typeof PersistentStatusTracker>;
+
+	beforeEach(() => {
+		tracker = new PersistentStatusTracker();
+		testDb.db.delete(indexerStatusTable).run();
+		testDb.db.delete(indexersTable).run();
+		publishHealthIssue.mockClear();
+	});
+
+	const minutesUntil = (date: Date | undefined) =>
+		Math.round(((date?.getTime() ?? 0) - Date.now()) / 60_000);
+
+	it('pauses the indexer for minutes, not until midnight, and longer on each hit in a row', async () => {
+		const id = seedIndexer();
+		await tracker.initialize(id, true, 25);
+
+		await tracker.recordRateLimited(id, 'HTTP 429: Too Many Requests');
+		let status = await tracker.getStatus(id);
+		expect(status.isDisabled).toBe(true);
+		expect(status.disabledReason).toBe('rate_limited');
+		expect(minutesUntil(status.disabledUntil)).toBe(1);
+		expect(tracker.canUse(id)).toBe(false);
+
+		await tracker.recordRateLimited(id, 'HTTP 429: Too Many Requests');
+		status = await tracker.getStatus(id);
+		expect(minutesUntil(status.disabledUntil)).toBe(5);
+	});
+
+	it('does not shorten a longer disable already in place', async () => {
+		const id = seedIndexer();
+		await tracker.initialize(id, true, 25);
+		await tracker.recordQuotaExceeded(id, 'Daily API request limit reached');
+		const quotaUntil = (await tracker.getStatus(id)).disabledUntil;
+
+		await tracker.recordRateLimited(id, 'Too many requests');
+
+		const status = await tracker.getStatus(id);
+		expect(status.disabledReason).toBe('quota_exceeded');
+		expect(status.disabledUntil).toEqual(quotaUntil);
+	});
+
+	it('comes back after the pause without touching the failure count', async () => {
+		const id = seedIndexer();
+		await tracker.initialize(id, true, 25);
+		await tracker.recordRateLimited(id, 'Too many requests');
+
+		const status = await tracker.getStatus(id);
+		expect(status.consecutiveFailures).toBe(0);
+		status.disabledUntil = new Date(Date.now() - 1000);
+
+		expect(tracker.canUse(id)).toBe(true);
+		const after = await tracker.getStatus(id);
+		expect(after.isDisabled).toBe(false);
+		expect(after.disabledReason).toBeUndefined();
+		expect(after.consecutiveFailures).toBe(0);
+	});
+
+	it('does not send a health notification for a short pause', async () => {
+		const id = seedIndexer();
+		await tracker.initialize(id, true, 25);
+		await tracker.recordRateLimited(id, 'Too many requests');
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(publishHealthIssue).not.toHaveBeenCalled();
 	});
 });
 

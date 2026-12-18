@@ -16,7 +16,9 @@ import {
 	type HealthStatus,
 	DEFAULT_STATUS_CONFIG,
 	createDefaultStatus,
-	nextUtcMidnight
+	quotaResetTime,
+	rateLimitBackoffMs,
+	RATE_LIMIT_STREAK_RESET_MS
 } from './types';
 import { BackoffCalculator } from './BackoffCalculator';
 import { createChildLogger } from '#lib/logging/index.js';
@@ -45,6 +47,8 @@ const PERSIST_INTERVAL_MS = 5_000; // 5 seconds
 export class PersistentStatusTracker {
 	private cache: Map<string, IndexerStatus> = new Map();
 	private responseTimes: Map<string, number[]> = new Map();
+	/** Rate limits in a row per indexer, for the escalating pause. In memory only: a restart starts over. */
+	private rateLimitStreaks: Map<string, { count: number; lastAt: number }> = new Map();
 	private dirty: Set<string> = new Set();
 	private backoffCalculator: BackoffCalculator;
 	private persistInterval: ReturnType<typeof setInterval> | null = null;
@@ -298,10 +302,10 @@ export class PersistentStatusTracker {
 
 	/**
 	 * Record a request rejected by the indexer's own API quota (daily/hourly
-	 * request limit, rate limit, etc). Unlike recordFailure, this disables the
-	 * indexer immediately and for a much longer window (until the next UTC
-	 * day boundary, a reasonable default reset point) than the generic failure backoff,
-	 * which would otherwise keep re-hitting the same exhausted quota within a minute.
+	 * request limit). Unlike recordFailure, this disables the indexer
+	 * immediately and until the quota is expected to reset (the next hour for
+	 * an hourly limit, else the next UTC day), instead of the generic failure
+	 * backoff, which would keep re-hitting the same exhausted quota within a minute.
 	 */
 	async recordQuotaExceeded(
 		indexerId: string,
@@ -324,7 +328,7 @@ export class PersistentStatusTracker {
 
 		status.isDisabled = true;
 		status.disabledAt = now;
-		status.disabledUntil = nextUtcMidnight(now);
+		status.disabledUntil = quotaResetTime(message, now);
 		status.disabledReason = 'quota_exceeded';
 		status.health = 'disabled';
 
@@ -335,6 +339,54 @@ export class PersistentStatusTracker {
 				disabledUntil: status.disabledUntil.toISOString()
 			},
 			'Indexer auto-disabled: API quota exceeded'
+		);
+
+		this.trackHealth(status, before);
+		this.markDirty(indexerId);
+	}
+
+	/**
+	 * Record a request refused for going too fast (HTTP 429, "too many
+	 * requests"). That clears within minutes, so the indexer is paused
+	 * briefly, longer for each rate limit in a row (1, 5, 15, 30, 60 min),
+	 * rather than disabled for the rest of the day. It doesn't count towards
+	 * the failure-based disable and doesn't report the indexer as unhealthy.
+	 */
+	async recordRateLimited(indexerId: string, message: string, requestUrl?: string): Promise<void> {
+		const status = await this.getOrCreateStatus(indexerId);
+		const before = this.healthSignal(status);
+		const now = new Date();
+
+		const previous = this.rateLimitStreaks.get(indexerId);
+		const count =
+			previous && now.getTime() - previous.lastAt < RATE_LIMIT_STREAK_RESET_MS
+				? previous.count + 1
+				: 1;
+		this.rateLimitStreaks.set(indexerId, { count, lastAt: now.getTime() });
+
+		status.totalRequests++;
+		status.totalFailures++;
+		status.lastFailure = now;
+
+		const failure: FailureRecord = { timestamp: now, message, requestUrl };
+		status.recentFailures.unshift(failure);
+		if (status.recentFailures.length > this.config.maxRecentFailures) {
+			status.recentFailures.pop();
+		}
+
+		const pauseUntil = new Date(now.getTime() + rateLimitBackoffMs(count));
+		// A longer disable already in place (exhausted quota, repeated failures) wins.
+		if (!status.isDisabled || !status.disabledUntil || status.disabledUntil < pauseUntil) {
+			status.isDisabled = true;
+			status.disabledAt = now;
+			status.disabledUntil = pauseUntil;
+			status.disabledReason = 'rate_limited';
+			status.health = 'disabled';
+		}
+
+		logger.warn(
+			{ indexerId, message, streak: count, disabledUntil: status.disabledUntil?.toISOString() },
+			'Indexer paused: rate limited'
 		);
 
 		this.trackHealth(status, before);
@@ -390,7 +442,9 @@ export class PersistentStatusTracker {
 		if (status.disabledUntil && new Date() >= status.disabledUntil) {
 			// Reset for retry
 			status.isDisabled = false;
-			if (status.disabledReason === 'quota_exceeded') {
+			if (status.disabledReason === 'rate_limited') {
+				// A short rate-limit pause leaves the failure history as it was.
+			} else if (status.disabledReason === 'quota_exceeded') {
 				// A quota reset isn't a sign the indexer was ever unhealthy -
 				// go straight back to healthy instead of lingering in "warning".
 				status.consecutiveFailures = 0;

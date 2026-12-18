@@ -76,7 +76,12 @@ export function indexerHealthSignal(
 	disabledReason?: string | null
 ): TransitionSignal {
 	if (health === 'disabled') {
-		return disabledReason === 'manual' || disabledReason == null ? 'neutral' : 'unhealthy';
+		// A manual disable is the admin's choice; a short rate-limit pause clears by itself.
+		return disabledReason === 'manual' ||
+			disabledReason === 'rate_limited' ||
+			disabledReason == null
+			? 'neutral'
+			: 'unhealthy';
 	}
 	if (health === 'failing') return 'unhealthy';
 	if (health === 'healthy' && consecutiveFailures === 0) return 'recovered';

@@ -264,7 +264,7 @@ export const indexerStatus = sqliteTable(
 		isDisabled: integer('is_disabled', { mode: 'boolean' }).notNull().default(false),
 		disabledAt: text('disabled_at'),
 		disabledUntil: text('disabled_until'),
-		// Why isDisabled is set: 'consecutive_failures' | 'quota_exceeded' | 'manual'.
+		// Why isDisabled is set: 'consecutive_failures' | 'quota_exceeded' | 'rate_limited' | 'manual'.
 		// Lets the UI distinguish "the indexer told us its quota is exhausted" (expected,
 		// self-clearing) from "we can't reach it" (a real health problem).
 		disabledReason: text('disabled_reason'),

@@ -185,7 +185,7 @@ export interface IndexerStatus {
 	lastFailure?: string;
 	disabledUntil?: string;
 	/** Why the indexer is currently auto-disabled, if it is */
-	disabledReason?: 'consecutive_failures' | 'quota_exceeded' | 'manual';
+	disabledReason?: 'consecutive_failures' | 'quota_exceeded' | 'rate_limited' | 'manual';
 	/** Message from the most recent failure, e.g. the indexer's own quota-exceeded text */
 	lastFailureMessage?: string;
 	averageResponseTime?: number;

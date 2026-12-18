@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { summarizeIndexerOutcome } from './indexer-outcome.js';
+import { isIndexerOutageMessage, summarizeIndexerOutcome } from './indexer-outcome.js';
 
 const ok = (name: string) => ({ indexerId: name, indexerName: name, results: [], searchTimeMs: 1 });
 const failed = (name: string, error: string) => ({ ...ok(name), error });
@@ -42,9 +42,7 @@ describe('summarizeIndexerOutcome', () => {
 				{ indexerId: 'c', indexerName: 'C', reason: 'searchType', message: '' }
 			]
 		});
-		expect(outcome.error).toBe(
-			'No indexer available: A (paused after repeated failures); B (disabled)'
-		);
+		expect(outcome.error).toBe('No indexer available: A (temporarily paused); B (disabled)');
 	});
 
 	it('is an error when no enabled indexer supports the search', () => {
@@ -69,5 +67,27 @@ describe('summarizeIndexerOutcome', () => {
 
 	it('trusts cached results', () => {
 		expect(summarizeIndexerOutcome({ fromCache: true, indexerResults: [] })).toEqual({});
+	});
+});
+
+describe('isIndexerOutageMessage', () => {
+	it('recognises every outage summarizeIndexerOutcome reports', () => {
+		const outages = [
+			summarizeIndexerOutcome({ indexerResults: [failed('A', 'x')] }).error,
+			summarizeIndexerOutcome({ indexerResults: [failed('A', 'x'), failed('B', 'y')] }).error,
+			summarizeIndexerOutcome({ indexerResults: [] }).error,
+			summarizeIndexerOutcome({
+				indexerResults: [],
+				rejectedIndexers: [{ indexerId: 'a', indexerName: 'A', reason: 'backoff', message: '' }]
+			}).error
+		];
+		for (const message of outages) expect(isIndexerOutageMessage(message)).toBe(true);
+	});
+
+	it('does not mistake other failures for an outage', () => {
+		expect(isIndexerOutageMessage(undefined)).toBe(false);
+		expect(isIndexerOutageMessage('No suitable releases found')).toBe(false);
+		expect(isIndexerOutageMessage('1 of 2 indexers failed: B: HTTP 503')).toBe(false);
+		expect(isIndexerOutageMessage('All releases rejected or failed to grab')).toBe(false);
 	});
 });
