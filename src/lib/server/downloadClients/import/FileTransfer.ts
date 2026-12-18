@@ -26,6 +26,7 @@ import {
 	open,
 	chmod
 } from 'fs/promises';
+import { randomUUID } from 'node:crypto';
 import { ensureMediaDirectory } from '#lib/server/filesystem/mkdir-helpers.js';
 import { createReadStream, createWriteStream } from 'fs';
 import { pipeline } from 'stream/promises';
@@ -49,6 +50,72 @@ const logger = createChildLogger({ logDomain: 'imports' as const });
  */
 async function copyFileNoChmod(source: string, dest: string): Promise<void> {
 	await pipeline(createReadStream(source), createWriteStream(dest));
+}
+
+/**
+ * Where a new destination file is written before it replaces `dest`: the same
+ * directory, so the final rename never crosses a filesystem, under a dot name
+ * the library watcher ignores and an extension no scanner treats as video.
+ */
+function partialPathFor(dest: string): string {
+	return join(dirname(dest), `.${basename(dest)}.${randomUUID().slice(0, 8)}.cinephage-partial`);
+}
+
+/** Best-effort removal of a partial file left by a failed transfer. */
+async function removePartial(partialPath: string | null): Promise<void> {
+	if (!partialPath) return;
+	try {
+		await unlink(partialPath);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+			logger.warn(
+				{ path: partialPath, error: (error as Error).message },
+				'[FileTransfer] Could not remove partial file'
+			);
+		}
+	}
+}
+
+/**
+ * Copy `source` to `partialPath`, flush it to disk and check its size, so only
+ * a complete file is ever renamed over the destination.
+ */
+async function copyToPartial(
+	source: string,
+	partialPath: string,
+	expectedBytes: number
+): Promise<void> {
+	await copyFileNoChmod(source, partialPath);
+	const handle = await open(partialPath, 'r');
+	try {
+		await handle.sync();
+		const { size } = await handle.stat();
+		if (size !== expectedBytes) {
+			throw new Error(
+				`Copy is incomplete: wrote ${size} of ${expectedBytes} bytes to ${partialPath}`
+			);
+		}
+	} finally {
+		await handle.close();
+	}
+}
+
+/**
+ * Whether `dest` already is `source`: same device and inode. That covers the
+ * same path, the same file reached through another path, and a case-only
+ * rename on a case-insensitive filesystem. A symlink at `dest` is not
+ * followed - it is its own entry and may be replaced.
+ *
+ * When this is true nothing may be deleted: removing `dest`, or the source
+ * after "transferring" it, would remove the only copy.
+ */
+async function isSameFile(source: string, dest: string): Promise<boolean> {
+	try {
+		const [src, dst] = await Promise.all([stat(source), lstat(dest)]);
+		return !dst.isSymbolicLink() && src.dev === dst.dev && src.ino === dst.ino;
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -201,20 +268,35 @@ export async function transferFile(
 	preferHardlink = true,
 	preserveSymlinks = false
 ): Promise<TransferResult> {
+	// The new file is built under a temporary name and renamed over `dest` in
+	// one step, so an existing destination is replaced only by a complete file:
+	// a failure (no space, no permission, crash) leaves the old file in place.
+	let partialPath: string | null = null;
 	try {
 		// Ensure destination directory exists
 		await ensureDirectory(dirname(dest));
 
-		// Check if destination already exists
-		if (await fileExists(dest)) {
-			logger.warn({ dest }, 'Destination file already exists, will overwrite');
-			await unlink(dest);
+		if (await isSameFile(source, dest)) {
+			logger.info({ source, dest }, 'Destination already is the source file, nothing to transfer');
+			return {
+				success: true,
+				sourcePath: source,
+				destPath: dest,
+				mode: 'skip-duplicate',
+				sizeBytes: await getFileSize(source)
+			};
 		}
+
+		if (await fileExists(dest)) {
+			logger.warn({ dest }, 'Destination file already exists, will replace it');
+		}
+		partialPath = partialPathFor(dest);
 
 		// Check if source is a symlink and preservation is enabled
 		if (preserveSymlinks && (await isSymlink(source))) {
 			const linkTarget = await readlink(source);
-			await symlink(linkTarget, dest);
+			await symlink(linkTarget, partialPath);
+			await rename(partialPath, dest);
 
 			// Get size from the actual target for reporting (stat follows symlinks)
 			const sizeBytes = await getFileSize(source);
@@ -238,17 +320,10 @@ export async function transferFile(
 			const sameFs = await isSameFilesystem(source, dest);
 
 			if (sameFs) {
+				let linked = false;
 				try {
-					await link(source, dest);
-					logger.debug({ source, dest }, 'File hardlinked successfully');
-
-					return {
-						success: true,
-						sourcePath: source,
-						destPath: dest,
-						mode: 'hardlink',
-						sizeBytes
-					};
+					await link(source, partialPath);
+					linked = true;
 				} catch (error) {
 					const err = error as NodeJS.ErrnoException;
 					// isSameFilesystem()'s st_dev comparison can't see pool/disk
@@ -268,6 +343,18 @@ export async function transferFile(
 						'Hardlink failed, falling back to copy (this duplicates disk usage for the file)'
 					);
 				}
+				if (linked) {
+					await rename(partialPath, dest);
+					logger.debug({ source, dest }, 'File hardlinked successfully');
+
+					return {
+						success: true,
+						sourcePath: source,
+						destPath: dest,
+						mode: 'hardlink',
+						sizeBytes
+					};
+				}
 			} else {
 				logger.info(
 					{
@@ -280,7 +367,8 @@ export async function transferFile(
 		}
 
 		// Fall back to copy
-		await copyFileNoChmod(source, dest);
+		await copyToPartial(source, partialPath, sizeBytes);
+		await rename(partialPath, dest);
 		logger.debug({ source, dest }, 'File copied successfully');
 
 		return {
@@ -291,6 +379,7 @@ export async function transferFile(
 			sizeBytes
 		};
 	} catch (error) {
+		await removePartial(partialPath);
 		const err = error as Error;
 		logger.error(
 			{
@@ -380,10 +469,12 @@ export async function moveFile(source: string, dest: string): Promise<TransferRe
 
 		await ensureDirectory(dirname(dest));
 
-		// Remove pre-existing destination (safe - we already confirmed source !== dest).
-		if (await fileExists(dest)) {
-			await unlink(dest);
-		}
+		// rename() replaces an existing destination atomically, so it is never
+		// deleted up front. When `dest` already is the source (a case-only
+		// rename on a case-insensitive filesystem, or another path to the same
+		// file), rename() is the only safe operation: deleting either name would
+		// delete the file.
+		const sameFile = await isSameFile(resolvedSource, resolvedDest);
 
 		// Try rename first (fast if same filesystem).
 		try {
@@ -395,19 +486,30 @@ export async function moveFile(source: string, dest: string): Promise<TransferRe
 				mode: 'move',
 				sizeBytes
 			};
-		} catch {
-			// Cross-device move - copy then delete source.
-			await copyFileNoChmod(source, dest);
-			await unlink(source);
-
-			return {
-				success: true,
-				sourcePath: source,
-				destPath: dest,
-				mode: 'move',
-				sizeBytes
-			};
+		} catch (renameError) {
+			if (sameFile) throw renameError;
 		}
+
+		// Cross-device move - copy beside the destination, swap it in, then
+		// delete the source. A failed copy leaves both the source and any
+		// existing destination untouched.
+		const partialPath = partialPathFor(dest);
+		try {
+			await copyToPartial(source, partialPath, sizeBytes);
+			await rename(partialPath, dest);
+		} catch (copyError) {
+			await removePartial(partialPath);
+			throw copyError;
+		}
+		await unlink(source);
+
+		return {
+			success: true,
+			sourcePath: source,
+			destPath: dest,
+			mode: 'move',
+			sizeBytes
+		};
 	} catch (error) {
 		return {
 			success: false,
@@ -426,17 +528,20 @@ export async function moveFile(source: string, dest: string): Promise<TransferRe
  * download folder.
  */
 export async function createSymlinkImport(source: string, dest: string): Promise<TransferResult> {
+	let partialPath: string | null = null;
 	try {
 		await ensureDirectory(dirname(dest));
 
-		// Use lstat (not stat) so we detect and remove dangling symlinks too;
-		// stat follows the link and throws ENOENT if the target is gone, which
-		// would leave the stale symlink in place and cause symlink() to fail with EEXIST.
-		try {
-			await lstat(dest);
-			await unlink(dest);
-		} catch {
-			// dest doesn't exist - nothing to remove
+		if (await isSameFile(source, dest)) {
+			// `dest` is the source itself: linking it to itself would replace the
+			// file with a link to nothing.
+			return {
+				success: false,
+				sourcePath: source,
+				destPath: dest,
+				mode: 'symlink',
+				error: `Source and destination are the same file: ${dest}`
+			};
 		}
 
 		// Resolve any symlink chain so the library link is as stable as possible
@@ -450,7 +555,11 @@ export async function createSymlinkImport(source: string, dest: string): Promise
 			}
 		}
 
-		await symlink(linkTarget, dest);
+		// Built under a temporary name and renamed over `dest`, which replaces an
+		// existing file or (dangling) link in one step instead of deleting it first.
+		partialPath = partialPathFor(dest);
+		await symlink(linkTarget, partialPath);
+		await rename(partialPath, dest);
 
 		let sizeBytes: number | undefined;
 		try {
@@ -463,6 +572,7 @@ export async function createSymlinkImport(source: string, dest: string): Promise
 
 		return { success: true, sourcePath: source, destPath: dest, mode: 'symlink', sizeBytes };
 	} catch (error) {
+		await removePartial(partialPath);
 		return {
 			success: false,
 			sourcePath: source,
@@ -552,8 +662,9 @@ export async function transferFileWithMode(
 			break;
 	}
 
-	// If transfer succeeded and we should delete source, do it now
-	if (result.success && deleteSourceAfter) {
+	// If transfer succeeded and we should delete source, do it now. Not when
+	// the destination already was the source: that would delete the only copy.
+	if (result.success && deleteSourceAfter && result.mode !== 'skip-duplicate') {
 		try {
 			await unlink(source);
 			logger.debug(
