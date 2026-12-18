@@ -170,17 +170,20 @@ export const FULL_DISC_FORMAT: CustomFormat = {
 			required: true,
 			negate: true
 		},
+		// Only encoder tags mark an encode. AVC/HEVC name the codec a disc is
+		// authored in, so untouched discs carry them ("[BDMV] ... Blu-ray AVC
+		// TrueHD 5.1"); excluding them let real full discs through.
 		{
 			name: 'Not encoded (x264)',
 			type: 'release_title',
-			pattern: '\\b(x264|h\\.?264|AVC)\\b',
+			pattern: '\\b[xh][-_. ]?264\\b',
 			required: true,
 			negate: true
 		},
 		{
 			name: 'Not encoded (x265)',
 			type: 'release_title',
-			pattern: '\\b(x265|h\\.?265|HEVC)\\b',
+			pattern: '\\b[xh][-_. ]?265\\b',
 			required: true,
 			negate: true
 		}

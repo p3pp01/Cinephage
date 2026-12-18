@@ -80,6 +80,25 @@ describe('Scoring System - All Profiles', () => {
 			});
 		});
 
+		describe('Full Disc Bans', () => {
+			it.each([
+				'[BDMV] Nichijou - My Ordinary Life / 日常 2011 1080p USA Blu-ray AVC TrueHD 5.1',
+				'Movie.2024.COMPLETE.UHD.BLURAY-GROUP',
+				'Movie 2024 2160p UHD Blu-ray HEVC TrueHD 7.1 Atmos ISO'
+			])('should ban full disc %s', (title) => {
+				expect(scoreRelease(title, profile).isBanned).toBe(true);
+			});
+
+			it.each([
+				'Movie.2024.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-GROUP',
+				'Movie.2024.1080p.BluRay.AVC.DTS-HD.MA.5.1-GROUP',
+				'Show.S01.COMPLETE.1080p.BluRay.x265-GROUP',
+				'Movie.2024.PAL.DVDRip.H.264-GROUP'
+			])('should NOT ban %s', (title) => {
+				expect(scoreRelease(title, profile).isBanned).toBe(false);
+			});
+		});
+
 		describe('Never Banned Releases', () => {
 			it.each(NEVER_BANNED)('should NOT ban %s', (releaseKey) => {
 				const result = scoreRelease(TEST_RELEASES[releaseKey], profile);
