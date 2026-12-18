@@ -43,6 +43,15 @@ describe('episode patterns (#513 regressions)', () => {
 		expect(match!.info.absoluteEpisode).toBeUndefined();
 	});
 
+	it('reads an absolute number that runs into a bracket tag or the extension', () => {
+		// "[DCTP]Detective Conan - 626[720p][FEA5531B].mp4" was left unparsed.
+		expect(
+			extractEpisode('[DCTP]Detective Conan - 626[720p][FEA5531B].mp4')!.info.absoluteEpisode
+		).toBe(626);
+		expect(extractEpisode('[Group] Show - 012.mkv')!.info.absoluteEpisode).toBe(12);
+		expect(extractEpisode('[Group] Show - 07v2[1080p].mkv')!.info.absoluteEpisode).toBe(7);
+	});
+
 	it('parses same-season range with loose separators: "s01e25 - s01e26"', () => {
 		const match = extractEpisode('Lost s01e25 - s01e26 - Exodus Parts 2 and 3');
 		expect(match).not.toBeNull();
