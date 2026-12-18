@@ -24,7 +24,7 @@
 		if (!inputValue.trim()) return;
 		const ext = normalizeExt(inputValue);
 		if (ext.length < 2 || ext.length > 10) {
-			toasts.error('Extension must be between 1 and 9 characters');
+			toasts.error(m.blocklist_extensions_invalidLength());
 			return;
 		}
 		if (!extensions.includes(ext)) {
@@ -48,9 +48,9 @@
 		saving = true;
 		try {
 			await updateBlockedExtensions({ extensions });
-			toasts.success('Blocked video extensions saved');
+			toasts.success(m.blocklist_extensions_saved());
 		} catch {
-			toasts.error('Failed to save blocked video extensions');
+			toasts.error(m.blocklist_extensions_saveFailed());
 		} finally {
 			saving = false;
 		}
@@ -62,23 +62,23 @@
 </svelte:head>
 
 <SettingsPage
-	title="Blocked Video Extensions"
-	subtitle="Video file extensions listed here will be skipped during library scans globally. A root folder's own blocked extension list takes priority over this global setting."
+	title={m.rootFolders_blockedExtensionsLabel()}
+	subtitle={m.blocklist_extensions_pageSubtitle()}
 >
 	{#snippet actions()}
 		<button class="btn btn-primary btn-sm" onclick={handleSave} disabled={saving}>
-			{saving ? 'Saving...' : 'Save'}
+			{saving ? m.common_saving() : m.action_save()}
 		</button>
 	{/snippet}
 
 	<div class="alert alert-warning">
 		<ShieldAlert class="h-5 w-5 shrink-0" />
 		<div>
-			<p class="font-medium">Dangerous & executable extensions are always blocked</p>
+			<p class="font-medium">{m.blocklist_extensions_dangerousTitle()}</p>
 			<p class="text-sm opacity-80">
-				Releases containing <span class="font-mono"
-					>.exe .bat .cmd .sh .vbs .ps1 .scr .lnk .arj .lzh .zipx</span
-				> are permanently excluded from search results regardless of this setting.
+				{m.blocklist_extensions_dangerousBefore()}
+				<span class="font-mono">.exe .bat .cmd .sh .vbs .ps1 .scr .lnk .arj .lzh .zipx</span>
+				{m.blocklist_extensions_dangerousAfter()}
 			</p>
 		</div>
 	</div>
@@ -86,11 +86,12 @@
 	<div class="card border border-base-300 bg-base-200">
 		<div class="card-body gap-4">
 			<div>
-				<h2 class="card-title text-base">Global Blocked Video Extensions</h2>
+				<h2 class="card-title text-base">{m.blocklist_extensions_globalTitle()}</h2>
 				<p class="mt-0.5 text-sm text-base-content/60">
-					Add extensions like <span class="font-mono">.avi</span> or
-					<span class="font-mono">.ts</span> to skip those file types in all root folders that don't have
-					their own override.
+					{m.blocklist_extensions_globalHintBefore()} <span class="font-mono">.avi</span>
+					{m.blocklist_extensions_globalHintOr()}
+					<span class="font-mono">.ts</span>
+					{m.blocklist_extensions_globalHintAfter()}
 				</p>
 			</div>
 
@@ -101,7 +102,7 @@
 							{ext}
 							<button
 								onclick={() => removeExtension(ext)}
-								aria-label="Remove {ext}"
+								aria-label={m.blocklist_tableRemoveEntry({ title: ext })}
 								class="hover:text-error"
 							>
 								<X class="h-3 w-3" />
@@ -110,7 +111,7 @@
 					{/each}
 				</div>
 			{:else}
-				<p class="text-sm text-base-content/40 italic">No extensions blocked globally.</p>
+				<p class="text-sm text-base-content/40 italic">{m.blocklist_extensions_empty()}</p>
 			{/if}
 
 			<div class="flex gap-2">
@@ -123,7 +124,7 @@
 					maxlength="10"
 				/>
 				<button class="btn btn-outline btn-sm" onclick={addExtension} disabled={!inputValue.trim()}>
-					Add
+					{m.action_add()}
 				</button>
 			</div>
 		</div>
