@@ -8,7 +8,7 @@
 		consecutiveFailures?: number;
 		lastFailure?: string;
 		disabledUntil?: string;
-		disabledReason?: 'consecutive_failures' | 'quota_exceeded' | 'manual';
+		disabledReason?: 'consecutive_failures' | 'quota_exceeded' | 'rate_limited' | 'manual';
 		lastFailureMessage?: string;
 		jackettManaged?: boolean;
 	}
@@ -53,6 +53,20 @@
 				class: 'badge-warning',
 				icon: AlertTriangle,
 				tooltip: m.settings_indexers_tooltip_quotaExceeded({
+					until,
+					message: lastFailureMessage ?? m.common_unknown()
+				})
+			};
+		}
+		if (isAutoDisabled && disabledReason === 'rate_limited') {
+			const until = disabledUntil
+				? formatDisplayDate(disabledUntil, { hour: 'numeric', minute: '2-digit' })
+				: m.common_unknown();
+			return {
+				text: m.settings_indexers_status_rateLimited(),
+				class: 'badge-warning',
+				icon: AlertTriangle,
+				tooltip: m.settings_indexers_tooltip_rateLimited({
 					until,
 					message: lastFailureMessage ?? m.common_unknown()
 				})

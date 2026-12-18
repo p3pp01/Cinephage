@@ -111,6 +111,23 @@ describe('recordManualSearchAttempt', () => {
 		expect(movie.lastSearchTime).toBeNull();
 	});
 
+	it('records an indexer outage as an error without moving the cooldown', async () => {
+		const movieId = randomUUID();
+		await testDb.db
+			.insert(movies)
+			.values({ id: movieId, tmdbId: 5, title: 'Outage Movie', path: `/movies/${movieId}` });
+
+		await recordManualSearchAttempt(
+			{ movieId },
+			{ success: false, error: 'All 2 indexers failed: A: HTTP 503; B: HTTP 503' }
+		);
+
+		const [row] = await testDb.db.select().from(monitoringHistory);
+		expect(row.status).toBe('error');
+		const [movie] = await testDb.db.select().from(movies).where(eq(movies.id, movieId));
+		expect(movie.lastSearchTime).toBeNull();
+	});
+
 	it('logs a season-pack grab against seasonNumber, not an episodeId', async () => {
 		const seriesId = randomUUID();
 		await testDb.db

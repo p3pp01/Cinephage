@@ -13,6 +13,7 @@ import { db } from '#lib/server/db/index.js';
 import { monitoringHistory, movies, episodes } from '#lib/server/db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
 import type { GrabResult, AutoSearchItemResult } from './types.js';
+import { isIndexerOutageMessage } from '#lib/server/indexers/search/indexer-outcome.js';
 
 const NO_RESULTS_PATTERN = /^no (suitable )?releases found|^no upgrades found/i;
 
@@ -36,13 +37,17 @@ export async function recordManualSearchAttempt(
 	result: GrabResult,
 	taskType: SearchHistoryTaskType = 'manual',
 	options: {
-		/** False when no search reached the indexers, so the item's cooldown must not move. */
+		/**
+		 * False when no search reached the indexers, so the item's cooldown must
+		 * not move. Defaults to false for an indexer outage, true otherwise.
+		 */
 		stampLastSearch?: boolean;
 	} = {}
 ): Promise<void> {
 	const executedAt = new Date().toISOString();
 	const status = deriveStatus(result);
-	const stampLastSearch = options.stampLastSearch ?? true;
+	const stampLastSearch =
+		options.stampLastSearch ?? !(status === 'error' && isIndexerOutageMessage(result.error));
 
 	await db.insert(monitoringHistory).values({
 		taskType,
@@ -129,7 +134,7 @@ export async function recordManualMultiItemResults(
 			executedAt: new Date().toISOString()
 		});
 
-		if (!item.wasPackGrab) {
+		if (!item.wasPackGrab && !(status === 'error' && isIndexerOutageMessage(item.error))) {
 			await db
 				.update(episodes)
 				.set({ lastSearchTime: new Date().toISOString() })

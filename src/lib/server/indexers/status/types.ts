@@ -6,7 +6,7 @@
 export type HealthStatus = 'healthy' | 'warning' | 'failing' | 'disabled';
 
 /** Why an indexer is currently auto-disabled */
-export type DisabledReason = 'consecutive_failures' | 'quota_exceeded' | 'manual';
+export type DisabledReason = 'consecutive_failures' | 'quota_exceeded' | 'rate_limited' | 'manual';
 
 /** Single failure record */
 export interface FailureRecord {
@@ -100,19 +100,60 @@ export const DEFAULT_STATUS_CONFIG: StatusTrackerConfig = {
 };
 
 /**
- * Heuristic match for an indexer reporting its own API quota was exhausted
- * (e.g. "Daily API request limit of 10000 reached", "Rate limit exceeded",
- * "Too many requests"). These are authoritative, not flaky - the indexer is
- * telling us outright that further requests will fail - so they get disabled
- * immediately rather than waiting for several consecutive failures, and for
- * a much longer window than the generic failure backoff (which resets in
- * under a minute and would otherwise keep re-hitting the same exhausted quota).
+ * An indexer refusing a request because of its own limits comes in two kinds:
+ *
+ * - `quota`: an allowance used up for the period ("Daily API request limit of
+ *   10000 reached", "Request limit reached"). Retrying before it resets is
+ *   pointless, so the indexer is disabled until the reset.
+ * - `rate_limit`: too many requests in a short time ("Too many requests",
+ *   "Rate limit exceeded", HTTP 429). It clears within minutes, so a short
+ *   pause is enough: disabling until midnight would lose a whole day of
+ *   searches to one burst.
+ *
+ * Both are authoritative, not flaky, so they act on the first occurrence
+ * instead of waiting for several consecutive failures.
  */
-const QUOTA_EXCEEDED_PATTERN =
-	/\b(daily|hourly|api|request|rate)\s*(limit|quota)\b.*\b(reached|exceeded|hit)\b|\b(limit|quota)\s*(reached|exceeded)\b|\btoo many requests\b|\brate[\s-]?limit(ed)?\b/i;
+export type IndexerLimitKind = 'quota' | 'rate_limit';
+
+const QUOTA_PATTERN = /\b(daily|hourly|api|request|grab|download)\s*(limit|quota)\b|\bquota\b/i;
+const RATE_LIMIT_PATTERN = /\btoo many requests\b|\brate[\s-]?limit(ed)?\b|\bHTTP\s*429\b/i;
+const GENERIC_LIMIT_PATTERN = /\b(limit|quota)\s*(reached|exceeded|hit)\b/i;
+const HOURLY_PATTERN = /\bhourly\b|\bper hour\b/i;
+
+export function classifyIndexerLimit(message: string): IndexerLimitKind | null {
+	if (QUOTA_PATTERN.test(message)) return 'quota';
+	if (RATE_LIMIT_PATTERN.test(message)) return 'rate_limit';
+	if (GENERIC_LIMIT_PATTERN.test(message)) return 'quota';
+	return null;
+}
 
 export function isQuotaExceededMessage(message: string): boolean {
-	return QUOTA_EXCEEDED_PATTERN.test(message);
+	return classifyIndexerLimit(message) !== null;
+}
+
+/** When an exhausted quota is expected to reset: the next hour for hourly limits, else the next UTC day. */
+export function quotaResetTime(message: string, from: Date = new Date()): Date {
+	if (HOURLY_PATTERN.test(message)) {
+		const next = new Date(from);
+		next.setUTCMinutes(0, 0, 0);
+		next.setUTCHours(next.getUTCHours() + 1);
+		return next;
+	}
+	return nextUtcMidnight(from);
+}
+
+/**
+ * Pause after the Nth rate limit in a row (1-based): 1, 5, 15, 30, then
+ * 60 minutes. A burst that keeps hitting the limit backs off further; one
+ * that clears goes back to the first step (see RATE_LIMIT_STREAK_RESET_MS).
+ */
+export const RATE_LIMIT_BACKOFF_MS = [1, 5, 15, 30, 60].map((m) => m * 60_000);
+/** A rate limit this long after the previous one starts a new streak. */
+export const RATE_LIMIT_STREAK_RESET_MS = 2 * 60 * 60_000;
+
+export function rateLimitBackoffMs(streak: number): number {
+	const index = Math.min(Math.max(streak, 1), RATE_LIMIT_BACKOFF_MS.length) - 1;
+	return RATE_LIMIT_BACKOFF_MS[index];
 }
 
 /**

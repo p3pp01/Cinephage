@@ -299,6 +299,7 @@ interface TestableService {
 	searchAndGrabEpisode(...args: unknown[]): Promise<unknown>;
 	searchSeriesWithCascadingStrategy(...args: unknown[]): Promise<unknown[]>;
 	grabRelease(...args: unknown[]): Promise<unknown>;
+	restoreCooldownAfterOutage(...args: unknown[]): Promise<void>;
 }
 
 function asTestable(service: InstanceType<typeof MonitoringSearchService>): TestableService {
@@ -851,7 +852,7 @@ describe('MonitoringSearchService - indexer failures in the search outcome', () 
 		expect(result).toEqual(
 			expect.objectContaining({
 				grabbed: false,
-				error: 'No indexer available: A (paused after repeated failures)'
+				error: 'No indexer available: A (temporarily paused)'
 			})
 		);
 	});
@@ -873,6 +874,38 @@ describe('MonitoringSearchService - indexer failures in the search outcome', () 
 
 		expect(result.error).toBeUndefined();
 		expect(result.notGrabbedReason).toBe('1 of 2 indexers failed: B: HTTP 503');
+	});
+});
+
+describe('MonitoringSearchService - cooldown after an indexer outage', () => {
+	let testable: TestableService;
+	let setMock: ReturnType<typeof vi.fn>;
+
+	beforeEach(() => {
+		setMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+		updateEpisodeMock.mockReset().mockReturnValue({ set: setMock });
+		testable = asTestable(new MonitoringSearchService());
+	});
+
+	it('puts the previous search time back when no indexer answered', async () => {
+		await testable.restoreCooldownAfterOutage('episode', 'ep-1', '2026-01-01T00:00:00.000Z', {
+			error: 'All 2 indexers failed: A: HTTP 503; B: Search timeout'
+		});
+		await testable.restoreCooldownAfterOutage('movie', 'movie-1', null, {
+			error: 'No indexer available: A (temporarily paused)'
+		});
+
+		expect(setMock).toHaveBeenNthCalledWith(1, { lastSearchTime: '2026-01-01T00:00:00.000Z' });
+		expect(setMock).toHaveBeenNthCalledWith(2, { lastSearchTime: null });
+	});
+
+	it('keeps the new search time for a real search, found or not', async () => {
+		await testable.restoreCooldownAfterOutage('episode', 'ep-1', null, {});
+		await testable.restoreCooldownAfterOutage('episode', 'ep-1', null, {
+			error: 'All releases rejected or failed to grab'
+		});
+
+		expect(setMock).not.toHaveBeenCalled();
 	});
 });
 
