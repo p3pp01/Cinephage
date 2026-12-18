@@ -295,6 +295,15 @@ const FAN_TAG_SLOT =
 	/\((?:19|20)\d{2}\)\s+([A-Za-z]{2}(?:\s+[A-Za-z]{2}){0,5})(?=\s*(?:[-–)\]]|$))/;
 
 /**
+ * Words that announce subtitle languages: the language tags after them name
+ * subtitles, not audio. Besides Sub/Subs/Subtitles this covers the forms
+ * Italian and French releases use - "Subbed", "SoftSub"/"HardSub",
+ * "Sottotitoli"/"Sottotitolato" and VOST/VOSTFR ("version originale
+ * sous-titrée": original audio, subtitled).
+ */
+const SUBTITLE_WORDS = String.raw`(?:subs?|subbed|subtitles?|titles|softsubs?|hardsubs?|sottotitol(?:i|at[oiae])|vost(?:fr|a)?)`;
+
+/**
  * True when a title clause announces subtitle languages rather than audio.
  *
  * Releases group tracks with `+` or `|`, and a clause that opens with
@@ -302,10 +311,23 @@ const FAN_TAG_SLOT =
  * Eng, Zho` carries Russian/Chinese audio and an English subtitle, so those
  * tags must not count as audio evidence.
  */
-const SUBTITLE_CLAUSE = /^\s*(?:subs?|subtitles?|titles)\b/i;
+const SUBTITLE_CLAUSE = new RegExp(String.raw`^\s*[[(]?\s*${SUBTITLE_WORDS}\b`, 'i');
 
-/** A mid-title subtitle marker, e.g. `Movie.2026.Sub.Eng.1080p`. */
-const INLINE_SUBTITLE_MARKER = /(?:^|[.\s_-])(?:subs?|subtitles?|titles)\s*[.:\s_-].*$/i;
+/**
+ * A mid-title subtitle marker and everything after it, e.g.
+ * `Movie.2026.Sub.Eng.1080p` or `[SUB ITA] Show - 05 [1080p]`.
+ */
+const INLINE_SUBTITLE_MARKER = new RegExp(
+	String.raw`(?:^|[.\s_\-[(])${SUBTITLE_WORDS}(?=[.:\s_\-\])]|$).*$`,
+	'i'
+);
+
+/**
+ * A language tag fused to a subtitle suffix, e.g. `JAP ITA-SUB` or
+ * `ENG_SUBS`: the tag names the subtitles. "Multi-Sub" is left alone - it
+ * stays the multi-language marker it has always been.
+ */
+const SUFFIXED_SUBTITLE_TAG = /\b(?!multi\b)[a-z]{2,10}[-_]sub(?:s|bed)?\b/gi;
 
 /**
  * Drop subtitle-language clauses from a release title before audio-language
@@ -320,7 +342,7 @@ export function stripSubtitleClauses(title: string): string {
 		.map((part) => part.trim())
 		.filter((part) => part !== '' && !SUBTITLE_CLAUSE.test(part))
 		.join(' + ');
-	return kept.replace(INLINE_SUBTITLE_MARKER, '').trim();
+	return kept.replace(SUFFIXED_SUBTITLE_TAG, ' ').replace(INLINE_SUBTITLE_MARKER, '').trim();
 }
 
 /**
