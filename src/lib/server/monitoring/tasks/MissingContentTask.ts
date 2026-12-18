@@ -12,6 +12,7 @@ import { monitoringSearchService } from '../search/MonitoringSearchService.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import type { TaskResult } from '../MonitoringScheduler.js';
 import type { TaskExecutionContext } from '#lib/server/tasks/TaskExecutionContext.js';
+import { reportSearchOutages } from '../search/search-outage-alert.js';
 
 const logger = createChildLogger({ module: 'MissingContentTask', logDomain: 'monitoring' });
 
@@ -143,6 +144,11 @@ export async function executeMissingContentTask(
 		itemsProcessed += episodeResults.summary.searched;
 		itemsGrabbed += episodeResults.summary.grabbed;
 		errors += episodeResults.summary.errors;
+
+		reportSearchOutages('missing', 'Missing Content Search', [
+			...movieResults.items,
+			...episodeResults.items
+		]);
 
 		logger.info(
 			{

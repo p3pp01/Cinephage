@@ -74,6 +74,41 @@ describe('renderNotification', () => {
 	});
 });
 
+describe('search attention rendering', () => {
+	it('titles an indexer outage with its task and carries the error', () => {
+		const rendered = renderNotification({
+			event: 'search_attention',
+			attention: {
+				reason: 'indexer_outage',
+				task: 'Missing Content Search',
+				count: 12,
+				error: 'All 2 indexers failed: A: HTTP 503; B: HTTP 503'
+			},
+			summary: '12 searches in Missing Content Search could not reach any indexer'
+		});
+
+		expect(rendered.title).toBe('Search needs attention: Missing Content Search');
+		expect(rendered.body).toContain('could not reach any indexer');
+		expect(rendered.body).toContain('All 2 indexers failed');
+		expect(rendered.fields).toContainEqual({
+			name: 'Error',
+			value: 'All 2 indexers failed: A: HTTP 503; B: HTTP 503'
+		});
+	});
+
+	it('titles a stopped auto-search with the media', () => {
+		const rendered = renderNotification({
+			event: 'search_attention',
+			media: { type: 'movie', title: 'Film', year: 2026 },
+			attention: { reason: 'failure_cap', count: 5 },
+			summary: 'Automatic search stopped after 5 failed downloads in a row'
+		});
+
+		expect(rendered.title).toBe('Search needs attention: Film (2026)');
+		expect(rendered.body).toBe('Automatic search stopped after 5 failed downloads in a row');
+	});
+});
+
 describe('task failure rendering', () => {
 	it('titles a failed task with its label and carries the error', () => {
 		const message = renderNotification({

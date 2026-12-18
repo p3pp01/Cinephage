@@ -414,6 +414,67 @@ export function publishHealthIssue(params: {
 	);
 }
 
+/**
+ * A scheduled search run where some searches never reached an indexer (all
+ * failed or none was available). The caller latches it, so an outage that
+ * lasts many runs notifies once.
+ */
+export function publishSearchOutage(params: {
+	taskName: string;
+	count: number;
+	error: string;
+}): void {
+	swallow(
+		'search_attention',
+		(async () => {
+			const noun = params.count === 1 ? 'search' : 'searches';
+			await getNotificationDeliveryService().publish('search_attention', {
+				event: 'search_attention',
+				attention: {
+					reason: 'indexer_outage',
+					task: params.taskName,
+					count: params.count,
+					error: params.error
+				},
+				link: await buildLink('/activity?tab=searches'),
+				summary: `${params.count} ${noun} in ${params.taskName} could not reach any indexer`
+			});
+		})()
+	);
+}
+
+/**
+ * A title's automatic search stopped because its downloads failed too many
+ * times in a row (FailureCapSpecification). Nothing else tells the user, and
+ * the title stays missing until someone retries it.
+ */
+export function publishFailureCapReached(params: {
+	movieId?: string | null;
+	seriesId?: string | null;
+	episodeIds?: string[] | null;
+	failures: number;
+}): void {
+	swallow(
+		'search_attention',
+		(async () => {
+			const media = params.movieId
+				? await movieRef(params.movieId)
+				: params.seriesId
+					? await seriesRef(params.seriesId)
+					: null;
+			const refs = await episodeRefs(params.episodeIds ?? undefined);
+			await getNotificationDeliveryService().publish('search_attention', {
+				event: 'search_attention',
+				media: media ?? undefined,
+				episodes: refs.length > 0 ? refs : undefined,
+				attention: { reason: 'failure_cap', count: params.failures },
+				link: await buildLink('/activity?tab=searches'),
+				summary: `Automatic search stopped after ${params.failures} failed downloads in a row`
+			});
+		})()
+	);
+}
+
 /** A root folder's free space fell below the configured threshold. */
 export function publishLowDiskSpace(params: {
 	path: string;

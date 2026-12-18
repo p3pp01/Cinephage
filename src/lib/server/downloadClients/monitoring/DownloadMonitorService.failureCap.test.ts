@@ -24,6 +24,12 @@ vi.mock('#lib/server/db/index.js', () => ({
 	initializeDatabase: vi.fn().mockResolvedValue(undefined)
 }));
 
+const publishFailureCapReached = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/notifications/core/app-events.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/notifications/core/app-events.js')>()),
+	publishFailureCapReached
+}));
+
 const { getDownloadMonitor } = await import('./DownloadMonitorService');
 
 const CLIENT_ID = randomUUID();
@@ -48,6 +54,7 @@ async function insertTorrentRow(
 
 beforeEach(async () => {
 	clearTestDb(testDb);
+	publishFailureCapReached.mockClear();
 	await testDb.db.insert(downloadClients).values({
 		id: CLIENT_ID,
 		name: 'Test Client',
@@ -96,6 +103,52 @@ describe('DownloadMonitorService.markFailed - consecutive failure count', () => 
 
 		const [movie] = await testDb.db.select().from(movies).where(eq(movies.id, movieId));
 		expect(movie.consecutiveFailureCount).toBe(3);
+		expect(publishFailureCapReached).not.toHaveBeenCalled();
+	});
+
+	it('notifies once, on the failure that stops the auto-search', async () => {
+		const movieId = randomUUID();
+		await testDb.db.insert(movies).values({
+			id: movieId,
+			tmdbId: 3,
+			title: 'Test Movie 3',
+			path: '/movies/test3',
+			consecutiveFailureCount: 3
+		});
+
+		const monitor = getDownloadMonitor();
+		for (let i = 0; i < 3; i++) {
+			const queueId = await insertTorrentRow({ movieId });
+			await monitor.markFailed(queueId, `Failure ${i}`);
+		}
+
+		expect(publishFailureCapReached).toHaveBeenCalledTimes(1);
+		expect(publishFailureCapReached).toHaveBeenCalledWith({ movieId, failures: 5 });
+	});
+
+	it('names only the episodes of a pack that reached the cap', async () => {
+		const seriesId = randomUUID();
+		await testDb.db
+			.insert(series)
+			.values({ id: seriesId, tmdbId: 11, title: 'Capped Series', path: '/tv/capped' });
+		const [atCapNext, fresh] = [randomUUID(), randomUUID()];
+		await testDb.db.insert(episodes).values([
+			{ id: atCapNext, seriesId, seasonNumber: 1, episodeNumber: 1, consecutiveFailureCount: 4 },
+			{ id: fresh, seriesId, seasonNumber: 1, episodeNumber: 2 }
+		]);
+
+		const queueId = await insertTorrentRow({
+			seriesId,
+			episodeIds: [atCapNext, fresh],
+			seasonNumber: 1
+		});
+		await getDownloadMonitor().markFailed(queueId, 'Season pack failed');
+
+		expect(publishFailureCapReached).toHaveBeenCalledWith({
+			seriesId,
+			episodeIds: [atCapNext],
+			failures: 5
+		});
 	});
 
 	it('increments every episode in a season-pack failure', async () => {

@@ -40,7 +40,12 @@ import {
 } from '#lib/server/library/suggested-matches.js';
 import { isPathInsideManagedRoot } from '#lib/server/filesystem/path-guard.js';
 import { isVideoFile } from '#lib/config/constants.js';
-import { publishDownloadFailed, publishGrab } from '#lib/server/notifications/core/app-events.js';
+import {
+	publishDownloadFailed,
+	publishFailureCapReached,
+	publishGrab
+} from '#lib/server/notifications/core/app-events.js';
+import { DEFAULT_MAX_CONSECUTIVE_FAILURES } from '#lib/server/monitoring/specifications/FailureCapSpecification.js';
 import type { ImportFailureReason } from '../import/ImportService.js';
 import {
 	cleanupExpiredQueueTombstones,
@@ -4272,17 +4277,33 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 	 */
 	private async incrementConsecutiveFailureCount(queueItem: QueueItem): Promise<void> {
 		try {
+			// The failure that brings an item to the cap stops its auto-search
+			// silently; tell the user exactly once, on that crossing.
+			const cap = DEFAULT_MAX_CONSECUTIVE_FAILURES;
 			if (queueItem.movieId) {
-				await db
+				const [movie] = await db
 					.update(movies)
 					.set({ consecutiveFailureCount: sql`${movies.consecutiveFailureCount} + 1` })
-					.where(eq(movies.id, queueItem.movieId));
+					.where(eq(movies.id, queueItem.movieId))
+					.returning({ failures: movies.consecutiveFailureCount });
+				if (movie?.failures === cap) {
+					publishFailureCapReached({ movieId: queueItem.movieId, failures: cap });
+				}
 			}
 			if (queueItem.episodeIds && queueItem.episodeIds.length > 0) {
-				await db
+				const updated = await db
 					.update(episodes)
 					.set({ consecutiveFailureCount: sql`${episodes.consecutiveFailureCount} + 1` })
-					.where(inArray(episodes.id, queueItem.episodeIds));
+					.where(inArray(episodes.id, queueItem.episodeIds))
+					.returning({ id: episodes.id, failures: episodes.consecutiveFailureCount });
+				const capped = updated.filter((row) => row.failures === cap).map((row) => row.id);
+				if (capped.length > 0) {
+					publishFailureCapReached({
+						seriesId: queueItem.seriesId,
+						episodeIds: capped,
+						failures: cap
+					});
+				}
 			}
 		} catch (error) {
 			logger.warn(

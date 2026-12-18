@@ -6181,6 +6181,7 @@
 	"notifications_event_download_failed": "Ошибка загрузки",
 	"notifications_event_health_issue": "Проблема состояния",
 	"notifications_event_low_disk_space": "Мало места на диске",
+	"notifications_event_search_attention": "Поиск требует внимания",
 	"notifications_lowDiskTitle": "Оповещение о нехватке места",
 	"notifications_lowDiskThreshold": "Порог (ГБ)",
 	"notifications_lowDiskHelp": "Корневые папки проверяются ежечасно. Уведомление «Мало места на диске» отправляется один раз, когда свободное место опускается ниже этого значения, и повторно только после восстановления. 0 отключает проверку.",

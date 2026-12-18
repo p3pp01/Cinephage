@@ -6181,6 +6181,7 @@
 	"notifications_event_download_failed": "Descarga fallida",
 	"notifications_event_health_issue": "Problema de estado",
 	"notifications_event_low_disk_space": "Poco espacio en disco",
+	"notifications_event_search_attention": "La búsqueda requiere atención",
 	"notifications_lowDiskTitle": "Alerta de poco espacio en disco",
 	"notifications_lowDiskThreshold": "Umbral (GB)",
 	"notifications_lowDiskHelp": "Las carpetas raíz se comprueban cada hora. Se envía una notificación de poco espacio en disco una vez cuando el espacio libre baja de este valor, y de nuevo solo tras recuperarse. 0 desactiva la comprobación.",
