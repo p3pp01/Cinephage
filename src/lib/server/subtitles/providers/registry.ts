@@ -150,16 +150,6 @@ export async function registerBuiltinProviders(): Promise<void> {
 	}
 
 	try {
-		// Import and register OpenSubtitles.org (legacy)
-		const opensubtitlesorg = await import('./opensubtitlesorg');
-		if (opensubtitlesorg.PROVIDER_INFO) {
-			providerRegistry.register(opensubtitlesorg.PROVIDER_INFO);
-		}
-	} catch (error) {
-		logger.warn({ error }, 'Failed to register opensubtitlesorg provider');
-	}
-
-	try {
 		// Import and register Addic7ed
 		const addic7ed = await import('./addic7ed');
 		if (addic7ed.PROVIDER_INFO) {

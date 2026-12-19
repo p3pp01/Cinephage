@@ -23,6 +23,7 @@
  *
  * REMOVED PROVIDERS (non-functional):
  * - subscene (CloudFlare blocked - removed, see Bazarr)
+ * - opensubtitlesorg (XML-RPC service dead, site behind an anti-bot wall - removed 2026-12)
  */
 
 import { describe, it, expect, beforeAll } from 'vitest';

@@ -52,6 +52,7 @@ import type {
 	ProviderHealth
 } from '../providers/interfaces';
 import { getSubtitleProviderFactory } from '../providers/SubtitleProviderFactory';
+import { ensureProvidersRegistered } from '../providers/registry';
 import type { SubtitleProviderConfig, ProviderImplementation } from '../types';
 import {
 	isThrottleableError,
@@ -93,6 +94,14 @@ const HARD_THROTTLE_ERROR_NAMES = new Set([
 	'IPAddressBlocked'
 ]);
 
+/**
+ * `last_error` written on a saved provider whose implementation Cinephage no
+ * longer ships (OpenSubtitles.org, for one). Same `${type}: ${message}` shape
+ * as `recordError`.
+ */
+export const REMOVED_PROVIDER_ERROR =
+	'ProviderRemoved: this provider was removed from Cinephage because its service no longer works';
+
 /** Number of transient errors within the window before throttling */
 const TRANSIENT_THROTTLE_COUNT = 5;
 
@@ -125,6 +134,9 @@ export class SubtitleProviderManager {
 	 * only throttle after TRANSIENT_THROTTLE_COUNT errors within TRANSIENT_WINDOW_MS.
 	 */
 	private transientErrorTimestamps: Map<string, number[]> = new Map();
+
+	/** Saved providers already reported as having an unknown implementation. */
+	private warnedUnknownImplementations: Set<string> = new Set();
 
 	private constructor() {}
 
@@ -171,6 +183,74 @@ export class SubtitleProviderManager {
 			},
 			'SubtitleProviderManager initialized'
 		);
+	}
+
+	/**
+	 * Disable saved providers whose implementation is no longer built in.
+	 *
+	 * A row for a removed provider (OpenSubtitles.org was dropped when its
+	 * service died) cannot be instantiated: `createProvider` throws on it. Run
+	 * at startup, this turns such rows off and says why in `last_error`, so the
+	 * settings page explains the row instead of the provider failing on every
+	 * search. Rows already disabled only get the explanation. Returns the number
+	 * of rows changed.
+	 */
+	async disableRemovedProviders(): Promise<number> {
+		await ensureProvidersRegistered();
+		const factory = getSubtitleProviderFactory();
+		const rows = await db
+			.select({
+				id: subtitleProviders.id,
+				name: subtitleProviders.name,
+				implementation: subtitleProviders.implementation,
+				enabled: subtitleProviders.enabled,
+				lastError: subtitleProviders.lastError
+			})
+			.from(subtitleProviders);
+
+		let changed = 0;
+		for (const row of rows) {
+			if (factory.canHandle(row.implementation)) continue;
+			if (!row.enabled && row.lastError === REMOVED_PROVIDER_ERROR) continue;
+
+			const now = new Date().toISOString();
+			await db
+				.update(subtitleProviders)
+				.set({
+					enabled: false,
+					lastError: REMOVED_PROVIDER_ERROR,
+					lastErrorAt: now,
+					throttledUntil: null,
+					updatedAt: now
+				})
+				.where(eq(subtitleProviders.id, row.id));
+			this.providerInstances.delete(row.id);
+			this.dropRateLimiter(row.id);
+			changed++;
+
+			logger.warn(
+				{ providerId: row.id, name: row.name, implementation: row.implementation },
+				'Disabled a saved subtitle provider whose implementation was removed'
+			);
+		}
+		return changed;
+	}
+
+	/**
+	 * Whether a saved provider's implementation is built in. An unknown one is
+	 * reported once per provider and skipped, never thrown on: it is the
+	 * fallback for rows that `disableRemovedProviders` has not reached yet.
+	 */
+	private isKnownImplementation(config: SubtitleProviderConfig): boolean {
+		if (getSubtitleProviderFactory().canHandle(config.implementation)) return true;
+		if (!this.warnedUnknownImplementations.has(config.id)) {
+			this.warnedUnknownImplementations.add(config.id);
+			logger.warn(
+				{ providerId: config.id, name: config.name, implementation: config.implementation },
+				'Skipping a saved subtitle provider with an unknown implementation'
+			);
+		}
+		return false;
 	}
 
 	// =========================================================================
@@ -299,6 +379,7 @@ export class SubtitleProviderManager {
 		// Load config
 		const config = await this.getProvider(id);
 		if (!config) return undefined;
+		if (!this.isKnownImplementation(config)) return undefined;
 
 		// Create instance
 		const factory = getSubtitleProviderFactory();
