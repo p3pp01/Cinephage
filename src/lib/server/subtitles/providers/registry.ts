@@ -150,6 +150,16 @@ export async function registerBuiltinProviders(): Promise<void> {
 	}
 
 	try {
+		// Import and register SubSource
+		const subsource = await import('./subsource');
+		if (subsource.PROVIDER_INFO) {
+			providerRegistry.register(subsource.PROVIDER_INFO);
+		}
+	} catch (error) {
+		logger.warn({ error }, 'Failed to register subsource provider');
+	}
+
+	try {
 		// Import and register Addic7ed
 		const addic7ed = await import('./addic7ed');
 		if (addic7ed.PROVIDER_INFO) {

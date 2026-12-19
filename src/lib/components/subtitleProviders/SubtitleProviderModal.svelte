@@ -289,6 +289,7 @@
 			if (def) {
 				name = def.name;
 				requestsPerMinute = def.defaultRequestsPerMinute ?? (newImpl === 'opensubtitles' ? 40 : 60);
+				priority = def.defaultPriority ?? 25;
 				seedSettingValues(def, 'add', null);
 			}
 		}

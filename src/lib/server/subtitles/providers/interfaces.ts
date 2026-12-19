@@ -133,6 +133,12 @@ export interface ProviderDefinition {
 	 * `requestsPerMinute` is unset/zero. Omitted = the instance default (60).
 	 */
 	defaultRequestsPerMinute?: number;
+	/**
+	 * Suggested priority when adding this provider (lower runs first; providers
+	 * sharing a priority are queried together). Omitted = 25, the default of
+	 * every provider before this field existed.
+	 */
+	defaultPriority?: number;
 }
 
 /**

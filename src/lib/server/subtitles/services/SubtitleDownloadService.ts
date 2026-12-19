@@ -60,8 +60,10 @@ import { resolveDestructivePathWithinBase, resolveStoredSubtitlePath } from '../
 import {
 	detectSubtitleFormatFromContent,
 	isZipContent,
-	selectSubtitleZipEntry
+	selectSubtitleZipEntry,
+	type ZipEntryLike
 } from '../subtitle-content';
+import { isRarContent, readRarEntries } from '../archive-rar';
 import AdmZip from 'adm-zip';
 import type { SubtitleRequirement } from '#lib/shared/language-profile.js';
 import { languageSatisfies } from '../requirement-matcher.js';
@@ -521,9 +523,11 @@ export class SubtitleDownloadService {
 			);
 		}
 
-		// Handle zip files: choose the entry that matches the requirement.
+		// Handle archives: choose the entry that matches the requirement.
 		if (isZipContent(content)) {
 			content = this.extractSubtitleFromZip(content, result, options);
+		} else if (isRarContent(content)) {
+			content = await this.extractSubtitleFromRar(content, result, options);
 		}
 
 		return this.saveSubtitleContent(
@@ -929,6 +933,46 @@ export class SubtitleDownloadService {
 			);
 		}
 
+		return this.selectArchiveEntry('zip', entries, result, options);
+	}
+
+	/**
+	 * Extract the matching subtitle entry from a RAR archive (SubSource serves
+	 * some subtitles as RAR). Same caps and selection order as a ZIP.
+	 */
+	private async extractSubtitleFromRar(
+		rarContent: Buffer,
+		result: SubtitleSearchResult,
+		options: { videoFileName: string; season?: number; episodeNumbers?: number[] }
+	): Promise<Buffer> {
+		let entries: ZipEntryLike[];
+		try {
+			entries = await readRarEntries(rarContent, {
+				maxEntries: MAX_SUBTITLE_ARCHIVE_ENTRIES,
+				maxUncompressedBytes: MAX_SUBTITLE_UNCOMPRESSED_BYTES
+			});
+		} catch (error) {
+			throw new Error(
+				`Failed to read subtitle rar archive: ${
+					error instanceof Error ? error.message : String(error)
+				}`,
+				{ cause: error }
+			);
+		}
+		if (entries.length === 0) {
+			throw new Error('No subtitle file found in rar archive');
+		}
+
+		return this.selectArchiveEntry('rar', entries, result, options);
+	}
+
+	/** Pick the archive entry for this result (`selectSubtitleZipEntry`) and log the choice. */
+	private selectArchiveEntry(
+		kind: 'zip' | 'rar',
+		entries: ZipEntryLike[],
+		result: SubtitleSearchResult,
+		options: { videoFileName: string; season?: number; episodeNumbers?: number[] }
+	): Buffer {
 		const selection = selectSubtitleZipEntry(entries, {
 			language: result.language,
 			isForced: result.isForced,
@@ -949,12 +993,12 @@ export class SubtitleDownloadService {
 					chosen: selection.entry.entryName,
 					candidates: selection.candidates
 				},
-				'Ambiguous subtitle zip archive; selected an entry deterministically'
+				`Ambiguous subtitle ${kind} archive; selected an entry deterministically`
 			);
 		} else {
 			logger.debug(
 				{ chosen: selection.entry.entryName, candidateCount: selection.candidates.length },
-				'Selected subtitle entry from zip archive'
+				`Selected subtitle entry from ${kind} archive`
 			);
 		}
 
