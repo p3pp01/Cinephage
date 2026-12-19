@@ -136,18 +136,53 @@
 	);
 	const indexerSource = $derived(indexerSourceCtx?.map.get(release.indexerId) ?? null);
 
-	function formatAge(date: string | Date): string {
+	function ageInDays(date: string | Date): number {
 		const publishDate = typeof date === 'string' ? new Date(date) : date;
 		const now = new Date();
 		const diffMs = now.getTime() - publishDate.getTime();
-		const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+		return Math.floor(diffMs / (1000 * 60 * 60 * 24));
+	}
+
+	function formatAge(date: string | Date): string {
+		const diffDays = ageInDays(date);
 
 		if (diffDays === 0) return m.search_today();
-		if (diffDays === 1) return '1d';
-		if (diffDays < 7) return `${diffDays}d`;
-		if (diffDays < 30) return `${Math.floor(diffDays / 7)}w`;
-		if (diffDays < 365) return `${Math.floor(diffDays / 30)}mo`;
-		return `${Math.floor(diffDays / 365)}y`;
+		if (diffDays < 7) return m.search_row_ageDays({ count: diffDays });
+		if (diffDays < 30) return m.search_row_ageWeeks({ count: Math.floor(diffDays / 7) });
+		if (diffDays < 365) return m.search_row_ageMonths({ count: Math.floor(diffDays / 30) });
+		return m.search_row_ageYears({ count: Math.floor(diffDays / 365) });
+	}
+
+	/** "3d ago" for the details panel; a release published today reads just "Today". */
+	function formatPublished(date: string | Date): string {
+		if (ageInDays(date) === 0) return m.search_today();
+		return m.search_row_publishedAgo({ age: formatAge(date) });
+	}
+
+	/** Score-breakdown chip labels, keyed by the scoring categories. */
+	function breakdownLabel(key: string): string {
+		switch (key) {
+			case 'releaseGroupTier':
+				return m.search_group();
+			case 'resolution':
+				return m.search_labelResolution();
+			case 'source':
+				return m.search_labelSource();
+			case 'codec':
+				return m.library_scoreDetail_codec();
+			case 'audio':
+				return m.library_scoreDetail_audio();
+			case 'hdr':
+				return m.search_labelHdr();
+			case 'streaming':
+				return m.library_scoreDetail_streaming();
+			case 'enhancement':
+				return m.search_enhancement();
+			case 'banned':
+				return m.library_scoreDetail_banned();
+			default:
+				return key.charAt(0).toUpperCase() + key.slice(1);
+		}
 	}
 
 	function isKnownBadge(value?: string): boolean {
@@ -569,10 +604,7 @@
 					<div class="flex flex-wrap gap-2">
 						{#each Object.entries(release.scoringResult.breakdown) as [key, cat] (key)}
 							{#if cat && cat.score !== 0}
-								{@const label =
-									key === 'releaseGroupTier'
-										? m.search_group()
-										: key.charAt(0).toUpperCase() + key.slice(1)}
+								{@const label = breakdownLabel(key)}
 								{@const scoreClass =
 									cat.score > 0 ? 'bg-success/10 text-success' : 'bg-error/10 text-error'}
 								{@const prefix = cat.score > 0 ? '+' : ''}
@@ -613,7 +645,7 @@
 			{#if release.rejected && release.rejections?.length}
 				<div class="mb-4">
 					<h4 class="mb-2 text-xs font-medium tracking-wide text-error uppercase">
-						Rejection reasons
+						{m.search_row_rejectionReasons()}
 					</h4>
 					<div class="flex flex-wrap gap-1">
 						{#each release.rejections as reason (reason)}
@@ -622,7 +654,9 @@
 					</div>
 					{#if release.scoringResult?.isBanned}
 						<div class="mt-2 text-xs text-error">
-							Banned formats: {release.scoringResult.bannedReasons?.join(', ')}
+							{m.search_row_bannedFormats({
+								formats: release.scoringResult.bannedReasons?.join(', ') ?? ''
+							})}
 						</div>
 					{/if}
 					{#if release.scoringResult?.sizeRejected}
@@ -747,7 +781,7 @@
 						{/if}
 						<div class="flex justify-between">
 							<dt class="text-base-content/60">{m.search_labelPublished()}</dt>
-							<dd class="font-medium">{formatAge(release.publishDate)} {m.search_ago()}</dd>
+							<dd class="font-medium">{formatPublished(release.publishDate)}</dd>
 						</div>
 					</dl>
 				</div>

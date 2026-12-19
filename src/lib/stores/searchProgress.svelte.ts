@@ -5,6 +5,7 @@
  */
 
 import type { SearchProgressUpdate } from '#lib/types/search.js';
+import * as m from '#lib/paraglide/messages.js';
 
 export interface SearchState {
 	isActive: boolean;
@@ -78,7 +79,7 @@ export function createSearchProgress() {
 			state = {
 				isActive: true,
 				phase: 'initializing',
-				message: 'Starting search...',
+				message: m.search_progress_starting(),
 				percentComplete: 0
 			};
 			results = null;
@@ -100,11 +101,11 @@ export function createSearchProgress() {
 				.then(async (response) => {
 					if (!response.ok) {
 						const error = await response.json();
-						throw new Error(error.error || 'Search failed');
+						throw new Error(error.error || m.library_autoSearch_searchFailed());
 					}
 
 					if (!response.body) {
-						throw new Error('No response body');
+						throw new Error(m.toast_library_tvDetail_noResponseBody());
 					}
 
 					const reader = response.body.getReader();
@@ -146,7 +147,7 @@ export function createSearchProgress() {
 								if (eventType === 'search:error') {
 									state.isActive = false;
 									results = eventData as SearchResults;
-									reject(new Error(results.error || 'Search failed'));
+									reject(new Error(results.error || m.library_autoSearch_searchFailed()));
 									return;
 								}
 
@@ -160,7 +161,7 @@ export function createSearchProgress() {
 					// Stream ended without completion event
 					if (!completed) {
 						state.isActive = false;
-						reject(new Error('Search stream ended unexpectedly'));
+						reject(new Error(m.search_progress_streamEnded()));
 					}
 				})
 				.catch((error) => {
@@ -178,7 +179,7 @@ export function createSearchProgress() {
 		switch (eventType) {
 			case 'search:started':
 				state.phase = 'initializing';
-				state.message = 'Search started...';
+				state.message = m.search_progress_started();
 				state.percentComplete = 0;
 				break;
 
@@ -200,7 +201,7 @@ export function createSearchProgress() {
 			case 'search:error':
 				state.isActive = false;
 				state.phase = 'error';
-				state.message = (data as { error?: string }).error || 'Search failed';
+				state.message = (data as { error?: string }).error || m.library_autoSearch_searchFailed();
 				break;
 		}
 	}
