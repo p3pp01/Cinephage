@@ -162,6 +162,20 @@ describe('classifyRelease', () => {
 		expect(classifyRelease(pack, 1, 6)).toBeNull();
 	});
 
+	it('reads the anime "Season 2 - 05" naming as an episode, not a range of seasons', () => {
+		const lastLight =
+			'[LastLight] Yofukashi no Uta Season 2 - 05 [WebRip 1080p AV1 Multi-Subs Alicia].mkv';
+		expect(classifyRelease(lastLight, 2, 5)).toBe('episode');
+		expect(classifyRelease(lastLight, 2, 6)).toBeNull();
+		expect(classifyRelease(lastLight, 5, 5)).toBeNull();
+		expect(classifyRelease('[Group] Oshi no Ko 3rd Season - 11v2 [1080p].mkv', 3, 11)).toBe(
+			'episode'
+		);
+		expect(classifyRelease('[Group] Title S2 - 05 (1080p).mkv', 2, 5)).toBe('episode');
+		// A real range of seasons is still a pack.
+		expect(classifyRelease('[DB] Yofukashi no Uta Season 2 [BD1080p]', 2, 5)).toBe('batch');
+	});
+
 	it('takes every release for a movie', () => {
 		expect(classifyRelease('[Group] Some Movie [1080p]', undefined, undefined)).toBe('episode');
 	});
