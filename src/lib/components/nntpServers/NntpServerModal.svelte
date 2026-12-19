@@ -169,7 +169,7 @@
 					class="input-bordered input input-sm"
 					bind:value={name}
 					maxlength={MAX_NAME_LENGTH}
-					placeholder="My Usenet Server"
+					placeholder={m.nntp_namePlaceholder()}
 				/>
 				<div class="label py-1">
 					<span
@@ -227,7 +227,7 @@
 						type="text"
 						class="input-bordered input input-sm"
 						bind:value={username}
-						placeholder="(optional)"
+						placeholder={m.nntp_optionalPlaceholder()}
 					/>
 				</div>
 
@@ -245,7 +245,7 @@
 						type="password"
 						class="input-bordered input input-sm"
 						bind:value={password}
-						placeholder={mode === 'edit' && hasPassword ? '********' : '(optional)'}
+						placeholder={mode === 'edit' && hasPassword ? '********' : m.nntp_optionalPlaceholder()}
 					/>
 				</div>
 			</div>
@@ -330,7 +330,9 @@
 	<!-- Test Result -->
 	<TestResult
 		result={testResult}
-		successDetails={testResult?.greeting ? `Server greeting: ${testResult.greeting}` : undefined}
+		successDetails={testResult?.greeting
+			? m.nntp_serverGreeting({ greeting: testResult.greeting })
+			: undefined}
 	/>
 
 	<!-- Actions -->
