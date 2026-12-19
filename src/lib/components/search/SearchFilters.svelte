@@ -57,7 +57,7 @@
 			<option value="score">{m.search_sort_score()}</option>
 			<option value="seeders">{m.search_sort_seeders()}</option>
 			<option value="size">{m.search_sort_size()}</option>
-			<option value="age">Age</option>
+			<option value="age">{m.search_sortAge()}</option>
 		</select>
 		<button class="btn btn-ghost btn-xs" onclick={onSortDirToggle}>
 			{sortDir === 'desc' ? '↓' : '↑'}
@@ -97,15 +97,15 @@
 					: 'border border-base-content/20 btn-ghost'}"
 				onclick={() => onSortByChange('age')}
 			>
-				Age
+				{m.search_sortAge()}
 			</button>
 		</div>
 		<button
 			class="btn btn-ghost btn-xs"
 			onclick={onSortDirToggle}
 			title={sortDir === 'desc'
-				? 'Descending - click for ascending'
-				: 'Ascending - click for descending'}
+				? m.search_filters_descendingHint()
+				: m.search_filters_ascendingHint()}
 		>
 			{sortDir === 'desc' ? '↓' : '↑'}
 		</button>

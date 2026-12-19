@@ -2,6 +2,7 @@
 	import { SvelteSet, SvelteMap } from 'svelte/reactivity';
 	import { Loader2, Package, Search } from '@lucide/svelte';
 	import SearchResultRow, { type Release } from './SearchResultRow.svelte';
+	import * as m from '#lib/paraglide/messages.js';
 
 	type SearchMode = 'all' | 'multiSeasonPack';
 
@@ -48,7 +49,7 @@
 	{#if searching}
 		<div class="flex flex-col items-center justify-center py-12">
 			<Loader2 size={32} class="animate-spin text-primary" />
-			<p class="mt-4 text-base-content/60">Searching indexers...</p>
+			<p class="mt-4 text-base-content/60">{m.search_searching()}</p>
 		</div>
 	{:else if searchError}
 		<div class="alert alert-error">
@@ -62,16 +63,18 @@
 						class="mb-4 max-w-xl rounded-lg border border-base-300 bg-base-200 p-3 text-center text-sm"
 					>
 						<p class="mt-1 text-base-content/60">
-							{rawReleaseCount} releases matched the title, but none matched complete/multi-season rules.
+							{rawReleaseCount === 1
+								? m.search_results_multiPackNoneMatchedOne()
+								: m.search_results_multiPackNoneMatchedMany({ count: rawReleaseCount })}
 						</p>
 					</div>
 				{/if}
 				<Package size={48} class="text-base-content/30" />
-				<p class="mt-4 text-base-content/60">No multi-season packs found</p>
-				<p class="mt-2 text-sm text-base-content/40">Try searching by individual season instead</p>
+				<p class="mt-4 text-base-content/60">{m.search_noMultiSeasonPacks()}</p>
+				<p class="mt-2 text-sm text-base-content/40">{m.search_tryIndividualSeason()}</p>
 			{:else}
 				<Search size={48} class="text-base-content/30" />
-				<p class="mt-4 text-base-content/60">No results found</p>
+				<p class="mt-4 text-base-content/60">{m.search_noResults()}</p>
 			{/if}
 		</div>
 	{:else}
