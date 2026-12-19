@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { parseInfoPage, parseSearchBlocks, titlesMatch } from './PodnapisiProvider';
+import {
+	parseInfoPage,
+	parseSearchBlocks,
+	PodnapisiProvider,
+	siteUrlCandidates,
+	titlesMatch
+} from './PodnapisiProvider';
 
 /**
  * Markup copied from en.slo-podnapisi.net: the search page renders one
@@ -103,5 +109,48 @@ describe('titlesMatch', () => {
 	it('does not take a related show for the one that was asked for', () => {
 		expect(titlesMatch('The Walking Dead', 'Tales Of The Walking Dead')).toBe(false);
 		expect(titlesMatch('The Walking Dead', 'Fear The Walking Dead')).toBe(false);
+	});
+});
+
+describe('host fallback', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('lists the same URL on each site host, the given one first', () => {
+		expect(siteUrlCandidates('https://en.slo-podnapisi.net/podnapisi/?isci=Dune&j=3')).toEqual([
+			'https://en.slo-podnapisi.net/podnapisi/?isci=Dune&j=3',
+			'https://www.slo-podnapisi.net/podnapisi/?isci=Dune&j=3'
+		]);
+		expect(siteUrlCandidates('https://www.slo-podnapisi.net/info/p/1/')).toEqual([
+			'https://www.slo-podnapisi.net/info/p/1/',
+			'https://en.slo-podnapisi.net/info/p/1/'
+		]);
+		expect(siteUrlCandidates('https://example.org/x')).toEqual(['https://example.org/x']);
+	});
+
+	it('searches www.slo-podnapisi.net when en.slo-podnapisi.net cannot be reached', async () => {
+		const fetchMock = vi.fn(async (url: string) => {
+			if (url.startsWith('https://en.')) throw new TypeError('fetch failed');
+			return new Response(searchPage, { status: 200 });
+		});
+		vi.stubGlobal('fetch', fetchMock);
+
+		const provider = new PodnapisiProvider({
+			id: 'p1',
+			name: 'Podnapisi',
+			implementation: 'podnapisi',
+			enabled: true,
+			priority: 25,
+			requestsPerMinute: 60,
+			consecutiveFailures: 0
+		});
+		const results = await provider.search({ title: 'Candyman', year: 2021, languages: ['en'] });
+
+		expect(results.map((r) => r.title)).toEqual(['Candyman']);
+		expect(fetchMock.mock.calls.map(([url]) => new URL(url).hostname)).toEqual([
+			'en.slo-podnapisi.net',
+			'www.slo-podnapisi.net'
+		]);
 	});
 });
