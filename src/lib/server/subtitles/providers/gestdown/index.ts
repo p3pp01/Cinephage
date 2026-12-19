@@ -1,7 +1,8 @@
 /**
- * Gestdown Provider Module
+ * Subvault (formerly Gestdown) Provider Module
  *
- * TV show subtitle database using TVDB.
+ * TV show subtitle database using TVDB. The implementation id stays `gestdown`
+ * because saved provider rows carry it.
  */
 
 import { GestdownProvider } from './GestdownProvider';
@@ -19,9 +20,9 @@ export const PROVIDER_INFO: ProviderInfo = {
 	providerClass: GestdownProvider,
 	definition: {
 		implementation: 'gestdown',
-		name: 'Gestdown',
-		description: 'TV show subtitle database, TV shows only (uses TVDB).',
-		website: 'https://api.gestdown.info',
+		name: 'Subvault (ex Gestdown)',
+		description: 'TV show subtitle database (Addic7ed proxy), TV shows only (uses TVDB).',
+		website: 'https://www.subvault.tv',
 		requiresApiKey: false,
 		requiresCredentials: false,
 		accessType: 'free',
