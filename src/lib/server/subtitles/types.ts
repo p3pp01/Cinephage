@@ -32,7 +32,9 @@ export const PROVIDER_IMPLEMENTATIONS = [
 	'napiprojekt',
 	'legendasdivx',
 	'betaseries',
-	'assrt'
+	'assrt',
+	// Anime only
+	'animetosho'
 ] as const;
 
 /** Provider implementation type (derived from the const array) */
@@ -81,6 +83,22 @@ export interface SubtitleSearchCriteria {
 
 	// Language preferences
 	languages: LanguageCode[];
+
+	// Anime (read by anime-only providers such as AnimeTosho)
+	/**
+	 * True for anime: the series type or library is anime, or the media is
+	 * Japanese animation. Anime-only providers search nothing else.
+	 */
+	isAnime?: boolean;
+	/**
+	 * Other names of the title in Latin script (romaji first, then English),
+	 * for providers that match release names rather than ids. Set for anime.
+	 */
+	alternateTitles?: string[];
+	/** Info hash of the torrent the video file came from, when recorded at import. */
+	infoHash?: string;
+	/** Scene/release name recorded for the video file at import (may be the renamed name). */
+	sceneName?: string;
 
 	// Filters
 	includeForced?: boolean;
