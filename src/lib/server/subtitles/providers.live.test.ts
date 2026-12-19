@@ -10,7 +10,7 @@
  * TESTED PROVIDERS (no API key required):
  * - yifysubtitles (movies only)
  * - subf2m (movies + TV, web scraper)
- * - gestdown (TV only, JSON API)
+ * - gestdown (Subvault, formerly Gestdown: TV only, JSON API)
  *
  * OPTIONAL/UNSTABLE (opt-in via env flag):
  * - addic7ed (TV only)
