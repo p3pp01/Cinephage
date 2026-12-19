@@ -8,7 +8,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { OpenSubtitlesProvider } from './OpenSubtitlesProvider';
+import { OpenSubtitlesProvider, parseQuotaBody } from './OpenSubtitlesProvider';
+import { DownloadLimitExceeded } from '../../errors/ProviderErrors';
 import type { SubtitleProviderConfig } from '../../types';
 
 // ---------------------------------------------------------------------------
@@ -253,5 +254,105 @@ describe('OpenSubtitlesProvider - authentication (Bug #180)', () => {
 
 		// Login should only be called once - token is cached for 23h
 		expect(loginCount).toBe(1);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Download quota
+// ---------------------------------------------------------------------------
+
+describe('OpenSubtitlesProvider - download quota', () => {
+	const RESULT = {
+		providerId: 'test-opensubtitles',
+		providerName: 'OpenSubtitles',
+		providerSubtitleId: '123',
+		language: 'it',
+		title: 'Inception',
+		isForced: false,
+		isHearingImpaired: false,
+		format: 'srt' as const,
+		isHashMatch: false,
+		matchScore: 80
+	};
+
+	function mockFetch(provider: OpenSubtitlesProvider, download: () => Response) {
+		const urls: string[] = [];
+		vi.spyOn(provider, 'fetchWithTimeout').mockImplementation(async (url: string) => {
+			urls.push(url);
+			if (url.includes('/download')) return download();
+			return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) } as Response;
+		});
+		return urls;
+	}
+
+	it('reports the reset time once when a download uses up the quota, then refuses without a request', async () => {
+		const provider = new OpenSubtitlesProvider(makeConfig());
+		const reset = new Date(Date.now() + 3 * 3600 * 1000);
+		const urls = mockFetch(
+			provider,
+			() =>
+				({
+					ok: true,
+					json: async () => ({
+						link: 'https://dl.opensubtitles.com/file.srt',
+						remaining: 0,
+						reset_time_utc: reset.toISOString()
+					})
+				}) as Response
+		);
+
+		await provider.download(RESULT);
+
+		expect(provider.takeQuotaExhaustion()?.toISOString()).toBe(reset.toISOString());
+		expect(provider.takeQuotaExhaustion()).toBeUndefined();
+
+		const before = urls.length;
+		const refusal = await provider.download(RESULT).catch((error) => error);
+		expect(refusal).toBeInstanceOf(DownloadLimitExceeded);
+		expect((refusal as DownloadLimitExceeded).resetTime?.toISOString()).toBe(reset.toISOString());
+		expect(urls).toHaveLength(before);
+	});
+
+	it('reports nothing while downloads remain', async () => {
+		const provider = new OpenSubtitlesProvider(makeConfig());
+		mockFetch(provider, () => ({ ok: true, json: async () => DOWNLOAD_RESPONSE }) as Response);
+
+		await provider.download(RESULT);
+
+		expect(provider.takeQuotaExhaustion()).toBeUndefined();
+	});
+
+	it('reads the reset time from a 406 answer', async () => {
+		const provider = new OpenSubtitlesProvider(makeConfig());
+		const reset = new Date(Date.now() + 3600 * 1000);
+		mockFetch(
+			provider,
+			() =>
+				({
+					ok: false,
+					status: 406,
+					text: async () =>
+						JSON.stringify({
+							requests: 21,
+							remaining: -1,
+							message: 'You have downloaded your allowed 20 subtitles for 24h.',
+							reset_time_utc: reset.toISOString()
+						})
+				}) as Response
+		);
+
+		const error = await provider.download(RESULT).catch((caught) => caught);
+
+		expect(error).toBeInstanceOf(DownloadLimitExceeded);
+		expect((error as DownloadLimitExceeded).remaining).toBe(-1);
+		expect((error as DownloadLimitExceeded).resetTime?.toISOString()).toBe(reset.toISOString());
+	});
+
+	it('parses only a JSON quota body', () => {
+		expect(parseQuotaBody('Not acceptable')).toEqual({});
+		expect(parseQuotaBody('{"remaining":0,"reset_time_utc":"nonsense"}')).toEqual({
+			remaining: 0,
+			resetTime: undefined
+		});
 	});
 });
