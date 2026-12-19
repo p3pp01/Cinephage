@@ -89,6 +89,11 @@ export const PROVIDER_THROTTLE_OVERRIDES: Partial<
 	subsource: {
 		TooManyRequests: { duration: 5 * MINUTES, description: '5 minutes' },
 		ServiceUnavailable: { duration: 5 * MINUTES, description: '5 minutes' }
+	},
+
+	animetosho: {
+		TooManyRequests: { duration: 10 * MINUTES, description: '10 minutes' },
+		ServiceUnavailable: { duration: 10 * MINUTES, description: '10 minutes' }
 	}
 };
 

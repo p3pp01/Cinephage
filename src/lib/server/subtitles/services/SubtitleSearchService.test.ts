@@ -5,7 +5,7 @@ import type {
 	AggregatedSearchResult
 } from '../types';
 import { createTestDb, destroyTestDb, type TestDatabase } from '../../../../test/db-helper';
-import { movies, movieFiles, rootFolders } from '#lib/server/db/schema.js';
+import { alternateTitles, movies, movieFiles, rootFolders } from '#lib/server/db/schema.js';
 
 const mockGetMovieExternalIds = vi.fn();
 const mockGetTvExternalIds = vi.fn();
@@ -53,7 +53,8 @@ vi.mock('#lib/server/db/index.js', () => ({
 	initializeDatabase: vi.fn().mockResolvedValue(undefined)
 }));
 
-const { SubtitleSearchService, clearIdCacheForTests } = await import('./SubtitleSearchService');
+const { SubtitleSearchService, clearIdCacheForTests, latinAlternateTitles } =
+	await import('./SubtitleSearchService');
 
 afterAll(() => {
 	destroyTestDb(testDb);
@@ -392,6 +393,88 @@ describe('SubtitleSearchService - searchForMovie', () => {
 			expect(firstCriteria.fileSize).toBeTypeOf('number');
 			expect(secondCriteria.filePath).toContain('.mkv');
 			expect(secondCriteria.fileSize).toBeTypeOf('number');
+		} finally {
+			searchSpy.mockRestore();
+		}
+	});
+
+	it('marks a Japanese animated movie as anime, with its Latin alternate titles and torrent hash', async () => {
+		const movieId = await seedRootFolderAndMovie();
+		await testDb.db
+			.update(movies)
+			.set({ genres: ['Animation', 'Drama'], originalLanguage: 'ja', originalTitle: '聲の形' });
+		await testDb.db.insert(alternateTitles).values([
+			{
+				mediaType: 'movie',
+				mediaId: movieId,
+				title: 'A Silent Voice',
+				cleanTitle: 'asilentvoice',
+				source: 'tmdb',
+				language: 'en',
+				country: 'US'
+			},
+			{
+				mediaType: 'movie',
+				mediaId: movieId,
+				title: 'Koe no Katachi',
+				cleanTitle: 'koenokatachi',
+				source: 'tmdb',
+				country: 'JP'
+			},
+			{
+				mediaType: 'movie',
+				mediaId: movieId,
+				title: '聲の形',
+				cleanTitle: '聲の形',
+				source: 'tmdb',
+				country: 'JP'
+			}
+		]);
+		await testDb.db.insert(movieFiles).values({
+			id: 'file-anime',
+			movieId,
+			relativePath: 'Test.Movie.2024.1080p.mkv',
+			size: 1000,
+			infoHash: 'abc123',
+			sceneName: '[Group] Koe no Katachi [1080p]'
+		});
+
+		const service = SubtitleSearchService.getInstance();
+		const searchSpy = vi
+			.spyOn(service, 'search')
+			.mockImplementation(async () => buildAggregatedResult([]));
+
+		try {
+			await service.searchForMovie(movieId, ['it']);
+
+			const criteria = searchSpy.mock.calls[0][0] as SubtitleSearchCriteria;
+			expect(criteria.isAnime).toBe(true);
+			expect(criteria.alternateTitles).toEqual(['Koe no Katachi', 'A Silent Voice']);
+			expect(criteria.infoHash).toBe('abc123');
+			expect(criteria.sceneName).toBe('[Group] Koe no Katachi [1080p]');
+		} finally {
+			searchSpy.mockRestore();
+			testDb.db.delete(alternateTitles).run();
+		}
+	});
+
+	it('leaves other movies without anime criteria', async () => {
+		const movieId = await seedRootFolderAndMovie();
+		await testDb.db
+			.insert(movieFiles)
+			.values({ id: 'file-x', movieId, relativePath: 'x.mkv', size: 1 });
+
+		const service = SubtitleSearchService.getInstance();
+		const searchSpy = vi
+			.spyOn(service, 'search')
+			.mockImplementation(async () => buildAggregatedResult([]));
+
+		try {
+			await service.searchForMovie(movieId, ['it']);
+
+			const criteria = searchSpy.mock.calls[0][0] as SubtitleSearchCriteria;
+			expect(criteria.isAnime).toBeUndefined();
+			expect(criteria.alternateTitles).toBeUndefined();
 		} finally {
 			searchSpy.mockRestore();
 		}
@@ -815,5 +898,32 @@ describe('SubtitleSearchService - capability gating and priority tiers', () => {
 		await service.search(criteria, {}, {});
 
 		expect(mockAcquireRateLimit).toHaveBeenCalledWith('limited');
+	});
+});
+
+describe('latinAlternateTitles', () => {
+	it('puts anime database titles first, then Japanese romaji, then English, Latin script only', () => {
+		const titles = latinAlternateTitles(
+			[
+				{ title: 'Frieren', source: 'tmdb', language: 'de', country: 'DE' },
+				{ title: "Frieren: Beyond Journey's End", source: 'tmdb', language: 'en', country: 'US' },
+				{ title: 'Sousou no Frieren', source: 'tmdb', country: 'JP' },
+				{ title: '葬送のフリーレン', source: 'tmdb', country: 'JP' },
+				{ title: 'Frieren - Nach dem Ende der Reise', source: 'anilist' },
+				{ title: 'sousou no frieren', source: 'user' }
+			],
+			'Frieren'
+		);
+
+		expect(titles).toEqual([
+			'Frieren - Nach dem Ende der Reise',
+			'Sousou no Frieren',
+			"Frieren: Beyond Journey's End"
+		]);
+	});
+
+	it('keeps at most eight', () => {
+		const rows = Array.from({ length: 12 }, (_, index) => ({ title: `Title ${index}` }));
+		expect(latinAlternateTitles(rows, 'Other')).toHaveLength(8);
 	});
 });

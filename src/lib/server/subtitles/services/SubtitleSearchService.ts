@@ -14,10 +14,12 @@ import {
 	episodeFiles,
 	subtitleBlacklist,
 	rootFolders,
-	libraries
+	libraries,
+	alternateTitles
 } from '#lib/server/db/schema.js';
 import { basename, join } from 'path';
 import { eq, and } from 'drizzle-orm';
+import { isLikelyAnimeMedia } from '#lib/shared/anime-classification.js';
 import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ logDomain: 'subtitles' as const });
@@ -110,6 +112,42 @@ export interface SubtitleSearchOptions {
 /**
  * Service for searching subtitles across providers
  */
+/** At least one Latin letter, and no letter of another script. */
+const LATIN_TITLE_RE = /^(?=.*\p{Script=Latin})[\p{Script=Latin}\p{N}\p{P}\p{S}\p{Zs}]+$/u;
+
+/**
+ * Latin-script alternate titles, best first for anime release names: romaji
+ * (anime databases, then Japan), then English, then the rest. The library's
+ * own title is left out (searched anyway), and so are duplicates. At most 8.
+ */
+export function latinAlternateTitles(
+	rows: Array<{
+		title: string;
+		source?: string | null;
+		language?: string | null;
+		country?: string | null;
+	}>,
+	ownTitle: string
+): string[] {
+	const rank = (row: (typeof rows)[number]): number => {
+		if (row.source === 'anilist' || row.source === 'mal') return 0;
+		if (row.country === 'JP') return 1;
+		if (row.language === 'en' || row.country === 'US' || row.country === 'GB') return 2;
+		return 3;
+	};
+	const seen = new Set([ownTitle.trim().toLowerCase()]);
+	const titles: string[] = [];
+	for (const row of [...rows].sort((a, b) => rank(a) - rank(b))) {
+		const title = row.title.trim();
+		const key = title.toLowerCase();
+		if (!title || seen.has(key) || !LATIN_TITLE_RE.test(title)) continue;
+		seen.add(key);
+		titles.push(title);
+		if (titles.length === 8) break;
+	}
+	return titles;
+}
+
 export class SubtitleSearchService {
 	private static instance: SubtitleSearchService | null = null;
 
@@ -164,6 +202,8 @@ export class SubtitleSearchService {
 			}
 		}
 
+		const anime = await this.animeCriteria('movie', movie[0], false);
+
 		// No files: metadata-only search (backward compatible, no movieFileId tag)
 		if (files.length === 0) {
 			const criteria: SubtitleSearchCriteria = {
@@ -173,6 +213,7 @@ export class SubtitleSearchService {
 				year: movie[0].year || undefined,
 				imdbId: movie[0].imdbId || undefined,
 				tmdbId: movie[0].tmdbId,
+				...anime,
 				languages,
 				includeForced: options?.includeForced,
 				includeHearingImpaired: options?.includeHearingImpaired,
@@ -199,6 +240,9 @@ export class SubtitleSearchService {
 				year: movie[0].year || undefined,
 				imdbId: movie[0].imdbId || undefined,
 				tmdbId: movie[0].tmdbId,
+				...anime,
+				infoHash: file.infoHash || undefined,
+				sceneName: file.sceneName || undefined,
 				languages,
 				filePath,
 				fileSize: file.size || undefined,
@@ -291,6 +335,9 @@ export class SubtitleSearchService {
 			}
 		}
 
+		const mediaKind = await this.resolveSeriesMediaKind(seriesData[0]);
+		const anime = await this.animeCriteria('series', seriesData[0], mediaKind === 'anime');
+
 		// Build search criteria
 		const criteria: SubtitleSearchCriteria = {
 			title: episode[0].title || seriesData[0].title,
@@ -303,6 +350,9 @@ export class SubtitleSearchService {
 			episodeTitle: episode[0].title || undefined,
 			imdbId: seriesData[0].imdbId || undefined,
 			tmdbId: seriesData[0].tmdbId,
+			...anime,
+			infoHash: file?.infoHash || undefined,
+			sceneName: file?.sceneName || undefined,
 			languages,
 			filePath,
 			fileSize: file?.size || undefined,
@@ -316,9 +366,58 @@ export class SubtitleSearchService {
 			{ episodeId },
 			{
 				...options,
-				mediaKind: await this.resolveSeriesMediaKind(seriesData[0])
+				mediaKind
 			}
 		);
+	}
+
+	/**
+	 * Anime fields of the search criteria. A title is anime when its series type
+	 * or library says so (`explicitAnime`, or a movie in the anime library) or
+	 * when it is Japanese animation. Anime also get their Latin-script alternate
+	 * titles, which anime release indexes are searched by.
+	 */
+	private async animeCriteria(
+		mediaType: 'movie' | 'series',
+		row: {
+			id: string;
+			title: string;
+			originalTitle?: string | null;
+			originalLanguage?: string | null;
+			genres?: string[] | null;
+			libraryId?: string | null;
+		},
+		explicitAnime: boolean
+	): Promise<Pick<SubtitleSearchCriteria, 'isAnime' | 'alternateTitles'>> {
+		let isAnime =
+			explicitAnime ||
+			isLikelyAnimeMedia({
+				genres: (row.genres ?? []).map((name) => ({ name })),
+				originalLanguage: row.originalLanguage,
+				title: row.title,
+				originalTitle: row.originalTitle
+			});
+		if (!isAnime && mediaType === 'movie' && row.libraryId) {
+			const library = await db
+				.select({ mediaSubType: libraries.mediaSubType })
+				.from(libraries)
+				.where(eq(libraries.id, row.libraryId))
+				.limit(1);
+			isAnime = library[0]?.mediaSubType === 'anime';
+		}
+		if (!isAnime) return {};
+
+		const rows = await db
+			.select({
+				title: alternateTitles.title,
+				source: alternateTitles.source,
+				language: alternateTitles.language,
+				country: alternateTitles.country
+			})
+			.from(alternateTitles)
+			.where(and(eq(alternateTitles.mediaType, mediaType), eq(alternateTitles.mediaId, row.id)));
+
+		return { isAnime: true, alternateTitles: latinAlternateTitles(rows, row.title) };
 	}
 
 	/**

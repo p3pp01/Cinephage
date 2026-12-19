@@ -270,6 +270,17 @@ export async function registerBuiltinProviders(): Promise<void> {
 		logger.warn({ error }, 'Failed to register assrt provider');
 	}
 
+	// Anime only
+	try {
+		// Import and register AnimeTosho (subtitle tracks of indexed anime releases)
+		const animetosho = await import('./animetosho');
+		if (animetosho.PROVIDER_INFO) {
+			providerRegistry.register(animetosho.PROVIDER_INFO);
+		}
+	} catch (error) {
+		logger.warn({ error }, 'Failed to register animetosho provider');
+	}
+
 	providerRegistry.setInitialized();
 
 	logger.info(`Provider registry initialized with ${providerRegistry.count} providers`);
