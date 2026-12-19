@@ -29,6 +29,7 @@ import { getLiveTvChannelService } from '#lib/server/livetv/LiveTvChannelService
 import { getLiveTvStreamService } from '#lib/server/livetv/streaming/LiveTvStreamService.js';
 import { getStalkerPortalManager } from '#lib/server/livetv/stalker/StalkerPortalManager.js';
 import { initializeProviderFactory } from '#lib/server/subtitles/providers/SubtitleProviderFactory.js';
+import { getSubtitleProviderManager } from '#lib/server/subtitles/services/SubtitleProviderManager.js';
 import { ensureStreamingApiKeyRateLimit } from '#lib/server/auth/index.js';
 import { logCaptureStore } from '#lib/server/logging/log-capture-store.js';
 import { logHistoryService } from '#lib/server/logging/log-history.js';
@@ -133,7 +134,13 @@ async function initializeServices(): Promise<void> {
 			logger.info('Request availability projector started');
 
 			await initializeProviderFactory();
-			logger.info('Provider registry initialized with 13 providers');
+			// Saved rows of providers that were removed (OpenSubtitles.org) would
+			// fail on every search: turn them off and say why.
+			await getSubtitleProviderManager()
+				.disableRemovedProviders()
+				.catch((error) =>
+					logger.warn({ err: error }, 'Could not disable removed subtitle providers')
+				);
 
 			const downloadMonitor = getDownloadMonitor();
 			serviceManager.register(downloadMonitor);
