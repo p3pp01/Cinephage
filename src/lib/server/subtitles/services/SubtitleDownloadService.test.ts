@@ -26,6 +26,7 @@ const providerDownloadMock = vi.hoisted(() => vi.fn());
 const getProviderInstanceMock = vi.hoisted(() => vi.fn());
 const acquireRateLimitMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const recordErrorMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const recordQuotaExhaustedMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const syncSubtitleMock = vi.hoisted(() => vi.fn());
 const notifierQueueUpdateMock = vi.hoisted(() => vi.fn());
 const mockLogger = vi.hoisted(() => ({
@@ -61,7 +62,8 @@ vi.mock('./SubtitleProviderManager', () => ({
 	getSubtitleProviderManager: () => ({
 		getProviderInstance: getProviderInstanceMock,
 		acquireRateLimit: acquireRateLimitMock,
-		recordError: recordErrorMock
+		recordError: recordErrorMock,
+		recordQuotaExhausted: recordQuotaExhaustedMock
 	})
 }));
 
@@ -208,6 +210,7 @@ describe('SubtitleDownloadService', () => {
 		getProviderInstanceMock.mockReset();
 		acquireRateLimitMock.mockReset().mockResolvedValue(undefined);
 		recordErrorMock.mockReset().mockResolvedValue(undefined);
+		recordQuotaExhaustedMock.mockReset().mockResolvedValue(undefined);
 		syncSubtitleMock.mockReset();
 		notifierQueueUpdateMock.mockReset();
 		extractEmbeddedMock.mockReset();
@@ -480,6 +483,28 @@ describe('SubtitleDownloadService', () => {
 
 		const saved = await fsPromises.readFile(result.path, 'utf-8');
 		expect(saved).toContain('ENGLISH');
+	});
+
+	it('throttles the provider when the download used up its quota', async () => {
+		const movieId = await seedMovie();
+		const reset = new Date(Date.now() + 3600 * 1000);
+		getProviderInstanceMock.mockResolvedValue({
+			download: providerDownloadMock,
+			takeQuotaExhaustion: () => reset
+		});
+
+		await SubtitleDownloadService.getInstance().downloadForMovie(movieId, buildSearchResult());
+
+		expect(recordQuotaExhaustedMock).toHaveBeenCalledWith(buildSearchResult().providerId, reset);
+		expect(recordErrorMock).not.toHaveBeenCalled();
+	});
+
+	it('records no quota for a provider that does not report one', async () => {
+		const movieId = await seedMovie();
+
+		await SubtitleDownloadService.getInstance().downloadForMovie(movieId, buildSearchResult());
+
+		expect(recordQuotaExhaustedMock).not.toHaveBeenCalled();
 	});
 
 	it('selects the language-matching entry from a provider rar archive', async () => {

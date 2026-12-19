@@ -63,6 +63,13 @@ export interface ISubtitleProvider {
 	download(result: SubtitleSearchResult): Promise<Buffer>;
 
 	/**
+	 * When the last download used up the provider's download quota, the time
+	 * the quota resets; cleared once read. Lets the caller throttle the
+	 * provider right away instead of on the next refused download.
+	 */
+	takeQuotaExhaustion?(): Date | undefined;
+
+	/**
 	 * Test provider connectivity and authentication
 	 * @returns Test result with success status, message, and response time
 	 */

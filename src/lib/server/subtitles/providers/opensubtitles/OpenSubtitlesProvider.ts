@@ -59,6 +59,26 @@ function normalizeApiBaseUrl(rawBaseUrl: string): string {
 	return url;
 }
 
+/** A quota reset time from the API (`reset_time_utc`, ISO 8601); undefined when unreadable. */
+export function parseResetTime(value: unknown): Date | undefined {
+	if (typeof value !== 'string' || !value.trim()) return undefined;
+	const date = new Date(value);
+	return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+/** The quota fields of a 406 answer, when its body is the API's JSON. */
+export function parseQuotaBody(body: string): { remaining?: number; resetTime?: Date } {
+	try {
+		const parsed = JSON.parse(body) as { remaining?: unknown; reset_time_utc?: unknown };
+		return {
+			remaining: typeof parsed.remaining === 'number' ? parsed.remaining : undefined,
+			resetTime: parseResetTime(parsed.reset_time_utc)
+		};
+	} catch {
+		return {};
+	}
+}
+
 export class OpenSubtitlesProvider extends BaseSubtitleProvider {
 	// Parses hearing_impaired and moviehash_match per result.
 	protected override _capabilities: ProviderCapabilities = {
@@ -71,6 +91,10 @@ export class OpenSubtitlesProvider extends BaseSubtitleProvider {
 	private baseUrl: string = API_BASE_URL;
 	/** Off unless the user opts in: AI and machine translations are left out. */
 	private readonly includeAiTranslated: boolean;
+	/** Reset time of a download quota the last download used up (see takeQuotaExhaustion). */
+	private quotaExhaustedUntil: Date | undefined;
+	/** Set alongside quotaExhaustedUntil until the caller has read it. */
+	private quotaExhaustionPending = false;
 
 	constructor(config: SubtitleProviderConfig) {
 		super(config);
@@ -200,6 +224,11 @@ export class OpenSubtitlesProvider extends BaseSubtitleProvider {
 	 */
 	async download(result: SubtitleSearchResult): Promise<Buffer> {
 		try {
+			// The quota is known to be used up: no request until it resets.
+			if (this.quotaExhaustedUntil && this.quotaExhaustedUntil > new Date()) {
+				throw new DownloadLimitExceeded('opensubtitles', 0, this.quotaExhaustedUntil);
+			}
+
 			// Parse file ID from provider subtitle ID
 			const fileId = parseInt(result.providerSubtitleId, 10);
 			if (isNaN(fileId)) {
@@ -239,11 +268,30 @@ export class OpenSubtitlesProvider extends BaseSubtitleProvider {
 				'[OpenSubtitles] Downloaded subtitle'
 			);
 
+			// That was the last download of the quota: say when it comes back.
+			if (typeof downloadResponse.remaining === 'number' && downloadResponse.remaining <= 0) {
+				const resetTime = parseResetTime(downloadResponse.reset_time_utc);
+				if (resetTime) {
+					this.quotaExhaustedUntil = resetTime;
+					this.quotaExhaustionPending = true;
+					logger.info(
+						{ resetTime: resetTime.toISOString() },
+						'[OpenSubtitles] Download quota used up'
+					);
+				}
+			}
+
 			return buffer;
 		} catch (error) {
 			this.logError('download', error);
 			throw error;
 		}
+	}
+
+	takeQuotaExhaustion(): Date | undefined {
+		if (!this.quotaExhaustionPending) return undefined;
+		this.quotaExhaustionPending = false;
+		return this.quotaExhaustedUntil;
 	}
 
 	/**
@@ -408,9 +456,15 @@ export class OpenSubtitlesProvider extends BaseSubtitleProvider {
 						'opensubtitles',
 						errorText || 'Invalid API key or credentials'
 					);
-				case 406:
-					// OpenSubtitles uses 406 for download limit exceeded
-					throw new DownloadLimitExceeded('opensubtitles');
+				case 406: {
+					// OpenSubtitles uses 406 for download limit exceeded; the body
+					// says when the quota resets ({ remaining, reset_time_utc }).
+					const quota = parseQuotaBody(errorText);
+					if (quota.resetTime && quota.resetTime > new Date()) {
+						this.quotaExhaustedUntil = quota.resetTime;
+					}
+					throw new DownloadLimitExceeded('opensubtitles', quota.remaining, quota.resetTime);
+				}
 				case 429: {
 					// Extract retry-after header if available
 					const retryAfter = response.headers.get('retry-after');

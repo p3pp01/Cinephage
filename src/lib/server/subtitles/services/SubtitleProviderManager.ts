@@ -690,6 +690,39 @@ export class SubtitleProviderManager {
 	}
 
 	/**
+	 * Throttle a provider whose download quota a successful download just used
+	 * up, until the quota resets. Not a failure: the failure count is left
+	 * alone. Recorded as a DownloadLimitExceeded so a later success does not
+	 * clear it before the reset.
+	 */
+	async recordQuotaExhausted(id: string, resetTime: Date): Promise<void> {
+		if (!(resetTime > new Date())) return;
+		const config = await this.getProvider(id);
+		if (!config) return;
+
+		const now = new Date().toISOString();
+		await db
+			.update(subtitleProviders)
+			.set({
+				lastError: `DownloadLimitExceeded: download quota used up until ${resetTime.toISOString()}`,
+				lastErrorAt: now,
+				throttledUntil: resetTime.toISOString(),
+				updatedAt: now
+			})
+			.where(eq(subtitleProviders.id, id));
+
+		logger.warn(
+			{
+				providerId: id,
+				providerName: config.name,
+				implementation: config.implementation,
+				throttledUntil: resetTime.toISOString()
+			},
+			'Provider download quota used up; throttled until it resets'
+		);
+	}
+
+	/**
 	 * Record a successful operation (resets failure count and clears error state)
 	 */
 	async recordSuccess(id: string): Promise<void> {

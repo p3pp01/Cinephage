@@ -514,6 +514,18 @@ export class SubtitleDownloadService {
 			throw error;
 		}
 
+		// The download used up the provider's quota: pause it until the reset
+		// instead of letting the next download fail.
+		const quotaResetTime = provider.takeQuotaExhaustion?.();
+		if (quotaResetTime) {
+			await providerManager.recordQuotaExhausted(result.providerId, quotaResetTime).catch((e) => {
+				logger.warn(
+					{ error: e instanceof Error ? e.message : String(e) },
+					'Failed to record the provider quota'
+				);
+			});
+		}
+
 		// Size cap before any parsing/extraction.
 		if (content.length > MAX_SUBTITLE_DOWNLOAD_BYTES) {
 			throw new Error(
