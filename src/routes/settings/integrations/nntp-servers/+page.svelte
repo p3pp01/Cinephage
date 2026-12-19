@@ -199,10 +199,10 @@
 				error:
 					error instanceof ApiError
 						? ((error.response as Record<string, unknown>).error as string) ||
-							'Connection test failed'
+							m.settings_indexers_connectionTestFailed()
 						: error instanceof Error
 							? error.message
-							: 'Unknown error'
+							: m.status_unknown_error()
 			};
 		}
 	}
@@ -223,9 +223,11 @@
 		} catch (error) {
 			if (error instanceof ApiError) {
 				const err = (error.response as Record<string, unknown>).error;
-				saveError = (typeof err === 'string' ? err : null) || 'Failed to save NNTP server';
+				saveError =
+					(typeof err === 'string' ? err : null) ||
+					m.settings_integrations_nntpServers_failedToSave();
 			} else {
-				saveError = error instanceof Error ? error.message : 'An unexpected error occurred';
+				saveError = error instanceof Error ? error.message : m.settings_general_unexpectedError();
 			}
 		} finally {
 			saving = false;
@@ -383,7 +385,7 @@
 				serverIds.map((id, index) => updateUsenetServer(id, { priority: index + 1 }))
 			);
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Failed to reorder priorities');
+			toasts.error(error instanceof Error ? error.message : m.settings_indexers_reorderFailed());
 		} finally {
 			await refreshAll();
 		}
