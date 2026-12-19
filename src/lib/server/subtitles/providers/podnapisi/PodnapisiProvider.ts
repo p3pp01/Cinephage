@@ -19,6 +19,10 @@
  * episode match. Those pages are cached for half an hour: every missing
  * episode of a show searches the same show, and the site's data does not
  * change between them.
+ *
+ * en.slo-podnapisi.net is the host of choice. www.slo-podnapisi.net serves the
+ * same pages (checked 2026-12-18), so a request the first host cannot answer -
+ * unreachable, timed out, or a 5xx - is retried there.
  */
 
 import * as cheerio from 'cheerio';
@@ -37,7 +41,9 @@ import { createChildLogger } from '#lib/logging/index.js';
 import {
 	TooManyRequests,
 	ServiceUnavailable,
-	ParseResponseError
+	ParseResponseError,
+	ConnectionError,
+	TimeoutError
 } from '../../errors/ProviderErrors';
 import { assertSubtitleFetchUrlSafe } from '../../download-safety.js';
 
@@ -45,6 +51,30 @@ const logger = createChildLogger({ logDomain: 'subtitles' as const });
 
 const SITE_URL = 'https://en.slo-podnapisi.net';
 const SEARCH_URL = `${SITE_URL}/podnapisi/`;
+
+/** Hosts serving the same site, in order of preference. */
+export const SITE_HOSTS = ['en.slo-podnapisi.net', 'www.slo-podnapisi.net'] as const;
+
+/**
+ * The same URL on each site host, the given one first. A URL on any other
+ * host (none today) is returned alone.
+ */
+export function siteUrlCandidates(url: string): string[] {
+	let parsed: URL;
+	try {
+		parsed = new URL(url);
+	} catch {
+		return [url];
+	}
+	if (!(SITE_HOSTS as readonly string[]).includes(parsed.hostname)) return [url];
+
+	const hosts = [parsed.hostname, ...SITE_HOSTS.filter((host) => host !== parsed.hostname)];
+	return hosts.map((host) => {
+		const candidate = new URL(url);
+		candidate.hostname = host;
+		return candidate.toString();
+	});
+}
 
 /**
  * The site's language selector: 1 Slovenian, 2 Croatian, 3 English. It serves
@@ -203,7 +233,7 @@ export class PodnapisiProvider extends BaseSubtitleProvider {
 				const params = new URLSearchParams({ isci: wanted, j: siteLanguage });
 				if (criteria.year) params.set('l', String(criteria.year));
 
-				const response = await this.fetchWithTimeout(`${SEARCH_URL}?${params.toString()}`, {
+				const response = await this.fetchSite(`${SEARCH_URL}?${params.toString()}`, {
 					timeout: options?.timeout || 20000,
 					headers: REQUEST_HEADERS
 				});
@@ -262,10 +292,11 @@ export class PodnapisiProvider extends BaseSubtitleProvider {
 			}
 
 			// The link is scraped from a provider page, so it is third-party data:
-			// screen the URL the fetch will actually use.
+			// screen the URL the fetch will actually use (any host fallback only
+			// swaps between the site's own hosts).
 			await assertSubtitleFetchUrlSafe(info.zipUrl);
 
-			const response = await this.fetchWithTimeout(info.zipUrl, {
+			const response = await this.fetchSite(info.zipUrl, {
 				timeout: 40000,
 				headers: { ...REQUEST_HEADERS, Accept: 'application/zip,*/*' }
 			});
@@ -290,7 +321,7 @@ export class PodnapisiProvider extends BaseSubtitleProvider {
 	async test(): Promise<{ success: boolean; message: string; responseTime: number }> {
 		const startTime = Date.now();
 		try {
-			const response = await this.fetchWithTimeout(SITE_URL, {
+			const response = await this.fetchSite(SITE_URL, {
 				timeout: 10000,
 				headers: REQUEST_HEADERS
 			});
@@ -308,13 +339,42 @@ export class PodnapisiProvider extends BaseSubtitleProvider {
 		}
 	}
 
+	/**
+	 * Fetch a site URL, moving to the next site host when one is unreachable,
+	 * times out or answers with a 5xx. Any other answer is returned as is.
+	 */
+	private async fetchSite(
+		url: string,
+		init: RequestInit & { timeout?: number }
+	): Promise<Response> {
+		const candidates = siteUrlCandidates(url);
+		let lastError: unknown;
+		for (const [index, candidate] of candidates.entries()) {
+			const isLast = index === candidates.length - 1;
+			try {
+				const response = await this.fetchWithTimeout(candidate, init);
+				if (response.status >= 500 && !isLast) continue;
+				return response;
+			} catch (error) {
+				lastError = error;
+				const unreachable = error instanceof ConnectionError || error instanceof TimeoutError;
+				if (!unreachable || isLast) throw error;
+				logger.debug(
+					{ url: candidate, error: error instanceof Error ? error.message : String(error) },
+					'[Podnapisi] Host unreachable, trying the next'
+				);
+			}
+		}
+		throw lastError;
+	}
+
 	/** An info page, from the cache when it was read recently. */
 	private async readInfo(infoUrl: string, timeout?: number): Promise<PodnapisiInfo | null> {
 		const cached = infoCache.get(infoUrl);
 		if (cached && Date.now() - cached.at < INFO_CACHE_TTL_MS) return cached.info;
 
 		try {
-			const response = await this.fetchWithTimeout(infoUrl, {
+			const response = await this.fetchSite(infoUrl, {
 				timeout: timeout || 20000,
 				headers: REQUEST_HEADERS
 			});
