@@ -2262,7 +2262,8 @@ export const subtitleProviders = sqliteTable('subtitle_providers', {
 		.primaryKey()
 		.$defaultFn(() => randomUUID()),
 	name: text('name').notNull(),
-	// Provider type: 'opensubtitles', 'addic7ed', 'subdl', 'yifysubtitles', 'gestdown', 'subf2m'
+	// Provider type: 'opensubtitles', 'subsource', 'addic7ed', 'subdl', 'yifysubtitles', 'gestdown',
+	// 'subf2m', ... (PROVIDER_IMPLEMENTATIONS in subtitles/types.ts)
 	implementation: text('implementation').notNull(),
 	enabled: integer('enabled', { mode: 'boolean' }).default(true),
 	// Priority for search order (lower = higher priority)

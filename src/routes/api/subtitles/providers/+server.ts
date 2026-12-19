@@ -50,7 +50,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		name: validated.name,
 		implementation: validated.implementation,
 		enabled: validated.enabled,
-		priority: validated.priority,
+		priority: validated.priority ?? definition.defaultPriority ?? 25,
 		apiKey: validated.apiKey ?? undefined,
 		username: validated.username ?? undefined,
 		password: validated.password ?? undefined,

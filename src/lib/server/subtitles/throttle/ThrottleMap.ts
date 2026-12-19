@@ -83,6 +83,12 @@ export const PROVIDER_THROTTLE_OVERRIDES: Partial<
 	subf2m: {
 		ServiceUnavailable: { duration: 5 * MINUTES, description: '5 minutes' },
 		APIThrottled: { duration: 1 * HOURS, description: '1 hour' }
+	},
+
+	// A 429 states its reset time (used directly); this is the fallback.
+	subsource: {
+		TooManyRequests: { duration: 5 * MINUTES, description: '5 minutes' },
+		ServiceUnavailable: { duration: 5 * MINUTES, description: '5 minutes' }
 	}
 };
 

@@ -11,6 +11,7 @@ import {
 } from '#lib/server/db/schema.js';
 import type { SubtitleSearchResult } from '../types';
 import AdmZip from 'adm-zip';
+import { buildStoredRar } from '../../../../test/fixtures/subtitle-archives';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -479,6 +480,23 @@ describe('SubtitleDownloadService', () => {
 
 		const saved = await fsPromises.readFile(result.path, 'utf-8');
 		expect(saved).toContain('ENGLISH');
+	});
+
+	it('selects the language-matching entry from a provider rar archive', async () => {
+		const movieId = await seedMovie();
+		const service = SubtitleDownloadService.getInstance();
+		providerDownloadMock.mockResolvedValue(
+			buildStoredRar([
+				{ name: 'Movie.ita.srt', data: '1\n00:00:00,000 --> 00:00:01,000\nITALIANO\n' },
+				{ name: 'Movie.eng.srt', data: '1\n00:00:00,000 --> 00:00:01,000\nENGLISH\n' },
+				{ name: 'Read me.txt', data: 'visit us' }
+			])
+		);
+
+		const result = await service.downloadForMovie(movieId, buildSearchResult({ language: 'it' }));
+
+		const saved = await fsPromises.readFile(result.path, 'utf-8');
+		expect(saved).toContain('ITALIANO');
 	});
 
 	it('uses the sole entry from a single-entry zip archive', async () => {

@@ -60,6 +60,7 @@
 		"globals": "^17.14.0",
 		"iso-639-3": "^3.0.1",
 		"jsdom": "^31.0.1",
+		"node-unrar-js": "^2.0.2",
 		"npm": "file:tools/npm-stub",
 		"pino-pretty": "^13.2.0",
 		"prettier": "^3.10.1",

@@ -35,7 +35,8 @@ export const subtitleProviderCreateSchema = z.object({
 	name: z.string().min(1, 'Name is required').max(100, 'Name must be 100 characters or less'),
 	implementation: subtitleProviderImplementationSchema,
 	enabled: z.boolean().default(true),
-	priority: z.number().int().min(1).max(100).default(25),
+	// Omitted: the provider definition's `defaultPriority`, else 25 (see POST /api/subtitles/providers).
+	priority: z.number().int().min(1).max(100).optional(),
 	apiKey: z.string().optional().nullable(),
 	username: z.string().optional().nullable(),
 	password: z.string().optional().nullable(),
